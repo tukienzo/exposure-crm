@@ -16,7 +16,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { ResumenSeguimientos } from "@/components/ventas/seguimientos-resumen"
+import { PanelSeguimientos, ResumenSeguimientos, type Periodo } from "@/components/ventas/seguimientos-resumen"
+import { AuditoriaSeguimientos } from "@/components/ventas/seguimientos-auditoria"
 export type { Lead as LeadSeguimiento }
 
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error || "Error"); return b })
@@ -92,6 +93,8 @@ export function SeguimientosFichas() {
   const [sel, setSel] = useState<string | null>(null)
   const { data, error, isLoading, mutate } = useSWR<Resp>(`/api/seguimientos/fichas?closer=${encodeURIComponent(closer)}`, fetcher, { revalidateOnFocus: true })
   const hoy = data?.hoy || new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
+  const [periodo, setPeriodo] = useState<Periodo>("dia")
+  const [fecha, setFecha] = useState(hoy)
 
   const base = useMemo(() => (data?.leads || []).filter(l => {
     const est = l.seguimiento?.estado || "Activo"
@@ -122,11 +125,12 @@ export function SeguimientosFichas() {
   const meses = useMemo(() => [...new Set((data?.leads || []).map(l => String(l.fecha_call || "").slice(0, 7)).filter(Boolean))].sort().reverse(), [data])
 
   return <div className="space-y-3">
+    {data && <PanelSeguimientos leads={data.leads} hoy={hoy} periodo={periodo} setPeriodo={setPeriodo} fecha={fecha} setFecha={setFecha}
+      closer={closer} setCloser={setCloser} closers={data.closers} soloPropios={data.yo.soloPropios} onAbrir={setSel} />}
     <div className="flex flex-wrap gap-1">
       {CATEGORIAS.map(([v, l]) => <Button key={v} size="sm" variant={cat === v ? "default" : "outline"} onClick={() => setCat(v)}>{l} <span className="ml-1 rounded bg-black/10 px-1 text-[10px] dark:bg-white/10">{conteo(v)}</span></Button>)}
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      {!data?.yo.soloPropios && <Select value={closer} onValueChange={setCloser}><SelectTrigger className="w-40"><SelectValue placeholder="Closer" /></SelectTrigger><SelectContent><SelectItem value="todos">Todos los closers</SelectItem>{(data?.closers || []).map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>}
       <Select value={orden} onValueChange={setOrden}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent>{ORDENES.map(([v, l]) => <SelectItem key={v} value={v}>Ordenar: {l}</SelectItem>)}</SelectContent></Select>
       <Select value={estadoSeg} onValueChange={setEstadoSeg}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="activos">Activos</SelectItem>{ESTADOS_SEG.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}<SelectItem value="todos">Todos</SelectItem></SelectContent></Select>
       <Select value={mes || NADA} onValueChange={v => setMes(v === NADA ? "" : v)}><SelectTrigger className="w-40"><SelectValue placeholder="Mes de la call" /></SelectTrigger><SelectContent><SelectItem value={NADA}>Todos los meses</SelectItem>{meses.map(m => <SelectItem key={m} value={m}>{new Date(`${m}-15T12:00:00`).toLocaleDateString("es-AR", { month: "long", year: "numeric" })}</SelectItem>)}</SelectContent></Select>
@@ -157,7 +161,10 @@ export function SeguimientosFichas() {
           </button>
         })}
       </div>
-      <div className="lg:col-span-5"><ResumenSeguimientos leads={data.leads}hoy={hoy} closer={closer} /></div>
+      <div className="space-y-4 lg:col-span-5">
+        <ResumenSeguimientos leads={data.leads} hoy={hoy} periodo={periodo} fecha={fecha} closer={closer} />
+        <AuditoriaSeguimientos leads={data.leads} hoy={hoy} onAbrir={setSel} />
+      </div>
     </div>}
     <Dialog open={!!actual} onOpenChange={o => { if (!o) setSel(null) }}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
