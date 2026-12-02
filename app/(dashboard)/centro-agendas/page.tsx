@@ -26,6 +26,7 @@ import { origenAgenda } from "@/lib/fuentes"
 import { HelpHint } from "@/components/help-hint"
 import { useAngulos } from "@/lib/use-angulos"
 import { getPrecallSequence } from "@/lib/precall-angle-sequences"
+import { AgendasCalendario } from "@/components/agendas-calendario"
 
 const norm = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
 const formatDate = (value: string | null) => value ? new Date(value).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric" }) : "Sin fecha"
@@ -770,6 +771,8 @@ export default function CentroAgendasPage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [sortBy, setSortBy] = useState<"date_desc" | "date_asc" | "closer" | "lead">("date_desc")
+  // Lista o calendario mensual (pedido de Alex, 01/12/2026)
+  const [vista, setVista] = useState<"lista" | "calendario">("lista")
   // Si llegamos desde Métricas con ?q=nombre (clic en una fila del detalle),
   // precargamos la búsqueda. Se lee del navegador, no de useSearchParams, para
   // no tener que envolver toda la página en un Suspense boundary.
@@ -1034,10 +1037,23 @@ export default function CentroAgendasPage() {
           <Button size="sm" className="h-10 gap-2 rounded-xl bg-gradient-to-r from-red-600 to-orange-500 px-4 shadow-lg shadow-red-500/20 hover:shadow-xl" onClick={() => { setNewForm({}); setNewStep(1); setNewErr(null); setNewOpen(true) }}>
             <span className="grid h-6 w-6 place-items-center rounded-lg bg-white/15"><Plus className="h-3.5 w-3.5" /></span>Agenda Manual
           </Button>
-          <DateFilter onFilterChange={setDateFilter} />
+          <div className="flex h-10 items-center rounded-xl border border-border bg-background p-1" role="tablist" aria-label="Vista">
+            {(["lista", "calendario"] as const).map(v => (
+              <button key={v} role="tab" aria-selected={vista === v} onClick={() => setVista(v)}
+                className={cn("h-8 rounded-lg px-3 text-sm font-bold transition-colors", vista === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
+                {v === "lista" ? "Lista" : "Calendario"}
+              </button>
+            ))}
+          </div>
+          <div className={cn(vista === "calendario" && "hidden")}><DateFilter onFilterChange={setDateFilter} /></div>
         </div>
       </div>
 
+      {vista === "calendario" ? (
+        <Card className="overflow-hidden border-white/70 bg-white/65 shadow-xl shadow-black/[.04] backdrop-blur-xl dark:border-white/10 dark:bg-white/[.035]">
+          <CardContent className="pt-6"><AgendasCalendario /></CardContent>
+        </Card>
+      ) : (
       <Card className="overflow-hidden border-white/70 bg-white/65 shadow-xl shadow-black/[.04] backdrop-blur-xl dark:border-white/10 dark:bg-white/[.035]">
         <CardHeader className="pb-2">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1197,6 +1213,7 @@ export default function CentroAgendasPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Resumen de Chat modal */}
       <Dialog open={!!chatLead} onOpenChange={(o) => { if (!o) setChatLead(null) }}>
