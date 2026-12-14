@@ -15,10 +15,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import type { LeadSeguimiento as Lead } from "@/components/ventas/seguimientos-fichas"
+import { PLANTILLAS_SEGUIMIENTO, TIPOS_FUP } from "@/lib/seguimientos-plantillas"
+import { SIN, statsPlantillas } from "@/components/ventas/seguimientos-tipos"
 
 export type Periodo = "dia" | "semana" | "mes"
 type Rango = { desde: string; hasta: string; label: string }
-const TIPOS = ["Texto", "Audio", "Foto 1 VW", "Video 1 VW", "Llamada", "Sin tipo"]
+const TIPOS: string[] = [...TIPOS_FUP, "Sin tipo"]
+// Una línea por seguimiento del catálogo usado en el período: enviados · respondieron · compras.
+function lineasPlantillas(leads: Lead[], r: { desde: string; hasta: string }) {
+  const st = statsPlantillas(leads, r)
+  const usados = [...PLANTILLAS_SEGUIMIENTO.map(p => ({ n: p.nombre, s: st[p.id] })), { n: "Sin elegir", s: st[SIN] }].filter(x => x.s?.enviados || x.s?.compras)
+  if (!usados.length) return ["• Ningún seguimiento del catálogo cargado en el período"]
+  return usados.map(({ n, s }) => `• ${n}: ${s.enviados} enviados · respondieron ${s.resp}${s.resp + s.noResp ? ` (${Math.round((s.resp / (s.resp + s.noResp)) * 100)} %)` : ""} · compras ${s.compras}${s.cash ? ` (${usd(s.cash)})` : ""}`)
+}
 const MACROS = ["DUEÑO DE NEGOCIO", "EMPLEADO", "ESTUDIANTE", "SIN CLASIFICAR"]
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
@@ -102,6 +111,9 @@ export function textoSeguimientos(leads: Lead[], hoy: string, periodo: Periodo, 
     `• Fees: ${m.fees} · Cuotas: ${m.cuotas}`,
     ...(m.cierres.length ? m.cierres.map(x => `   ✅ ${x.lead.nombre} · ${x.tipo} · ${usd(x.monto)}${x.closer ? ` · ${x.closer}` : ""} · ${x.lead.fups_hechos} FUP`) : ["   Sin cierres por seguimiento en el período"]),
     "",
+    "*POR SEGUIMIENTO*",
+    ...lineasPlantillas(leads, r),
+    "",
     "*CARTERA ACTIVA (hoy)*",
     `• Leads en seguimiento: ${c.activos.length}`,
     `• Calificados ${cuenta("calificado")} · Presentados ${cuenta("presentado")} · No show ${cuenta("no_show")} · Fee ${cuenta("fee")} · Cuota ${cuenta("cuota")}`,
@@ -109,7 +121,7 @@ export function textoSeguimientos(leads: Lead[], hoy: string, periodo: Periodo, 
   ].join("\n")
 }
 
-export { rango, anterior, metricas, cartera, TIPOS, usd }
+export { rango, anterior, metricas, cartera, TIPOS, usd, rango as rangoPeriodo }
 export type { M }
 
 // ───────────────────────── Panel de arriba ─────────────────────────

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { TIPOS_FUP as TIPOS_FUP_CAT, plantillaPorId } from "@/lib/seguimientos-plantillas"
 import { createSupabaseAdmin } from "@/lib/supabase-admin"
 import { usuarioActual } from "@/lib/push"
 import { nombreCanonico, CLOSERS_ACTIVOS } from "@/lib/equipo"
@@ -139,7 +140,8 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 // Fichas (26/11/2026): cada FUP suma tipo (Texto · Audio · Foto 1 VW · Video 1 VW · Llamada) y si respondió.
 // El diagnóstico de la ficha (arquetipo comercial, temperatura, objeción, próximo movimiento) va en fups._ficha:
 // no tiene "hecho" ni "fecha", así que la etapa, el próximo contacto y la Ciudad lo ignoran.
-const TIPOS_FUP = ["Texto", "Audio", "Foto 1 VW", "Video 1 VW", "Llamada"]
+// 14/12/2026: suma «Sticker» y el seguimiento del catálogo que se usó (fups.N.plantilla, lib/seguimientos-plantillas.ts).
+const TIPOS_FUP: readonly string[] = TIPOS_FUP_CAT
 const CAMPOS_FICHA = ["arquetipo_comercial", "temperatura", "objecion_principal", "objecion_secundaria", "proximo_movimiento", "proxima_accion", "compromiso", "capacidad_inversion", "decide"]
 const limpiarLink = (v: unknown) => { const t = texto(v, 500); return t && /^https?:\/\//i.test(t) ? t : null }
 const limpiarAdjuntos = (v: unknown) => Array.isArray(v)
@@ -150,7 +152,7 @@ export async function PATCH(request: Request) {
   try {
     const ctx = await contexto()
     if (!ctx) return NextResponse.json({ error: "No autenticado" }, { status: 401 })
-    const { id, fup, hecho, nota, mensaje, link, adjuntos, fecha, borrar, tipo, respondio, ficha, ...resto } = await request.json()
+    const { id, fup, hecho, nota, mensaje, link, adjuntos, fecha, borrar, tipo, respondio, ficha, plantilla, ...resto } = await request.json()
     if (!id) return NextResponse.json({ error: "ID requerido" }, { status: 400 })
     const { data: fila, error: e0 } = await db().from("seguimientos").select("id,closer,fups,proximo_fup").eq("id", id).maybeSingle()
     if (e0) return NextResponse.json({ error: e0.message }, { status: 500 })
@@ -171,7 +173,7 @@ export async function PATCH(request: Request) {
     if (fup !== undefined) {
       const n = Number(fup)
       if (!Number.isInteger(n) || n < 1 || n > 15) return NextResponse.json({ error: "FUP inválido (1 a 15)" }, { status: 400 })
-      type Entrada = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; link?: string; adjuntos?: { url: string; nombre: string; tipo: string }[]; tipo?: string; respondio?: boolean | null }
+      type Entrada = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; link?: string; adjuntos?: { url: string; nombre: string; tipo: string }[]; tipo?: string; respondio?: boolean | null; plantilla?: string }
       const fups = { ...((fila.fups as Record<string, Entrada>) || {}) }
       const k = String(n)
       const previo = fups[k] || null
@@ -189,7 +191,10 @@ export async function PATCH(request: Request) {
           adjuntos: adjuntos !== undefined ? limpiarAdjuntos(adjuntos) : previo?.adjuntos,
           tipo: tipo !== undefined ? (TIPOS_FUP.includes(String(tipo)) ? String(tipo) : undefined) : previo?.tipo,
           respondio: respondio !== undefined ? (respondio === null || respondio === "" ? null : Boolean(respondio)) : previo?.respondio,
+          plantilla: plantilla !== undefined ? (plantillaPorId(plantilla)?.id || undefined) : previo?.plantilla,
         }
+        if (entrada.plantilla && !entrada.tipo) entrada.tipo = plantillaPorId(entrada.plantilla)?.tipo
+        if (!entrada.plantilla) delete entrada.plantilla
         if (!entrada.tipo) delete entrada.tipo
         if (entrada.respondio === undefined || entrada.respondio === null) delete entrada.respondio
         if (estaHecho && !previo?.hecho) entrada.por = ctx.primerNombre || ctx.email   // quien lo dio por hecho

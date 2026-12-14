@@ -3,6 +3,7 @@
 // entró por seguimiento = pagos del período de esos leads cargados DESPUÉS del día de su call.
 // Si algo falla devuelve "" para no romper el reporte.
 import { tel9 } from "@/lib/embudo-atribucion"
+import { plantillaPorId } from "@/lib/seguimientos-plantillas"
 
 const usd = (n: number) => `USD ${Math.round(n).toLocaleString("es-AR")}`
 
@@ -22,6 +23,7 @@ export async function bloqueSeguimientos(sb: any, desde: string, hasta: string, 
     let fups = 0, resp = 0, noResp = 0
     const tipos: Record<string, number> = {}
     const contactados = new Set<string>()
+    const porPlantilla: Record<string, { env: number; resp: number; noResp: number; compras: number; cash: number }> = {}
     const porPersona = new Map<string, any>(), porTel = new Map<string, any>()
     for (const s of segs) {
       for (const [k, e] of Object.entries((s.fups || {}) as Record<string, any>)) {
@@ -30,6 +32,8 @@ export async function bloqueSeguimientos(sb: any, desde: string, hasta: string, 
         if (e.respondio === true) resp++
         if (e.respondio === false) noResp++
         const t = e.tipo || "Sin tipo"; tipos[t] = (tipos[t] || 0) + 1
+        const pl = (porPlantilla[e.plantilla || "_sin"] ||= { env: 0, resp: 0, noResp: 0, compras: 0, cash: 0 })
+        pl.env++; if (e.respondio === true) pl.resp++; if (e.respondio === false) pl.noResp++
       }
       const a = s.agenda_id ? agendas.get(String(s.agenda_id)) : null
       const info = { s, call: String(a?.fecha_closer || s.fecha_call || "").slice(0, 10) }
@@ -46,8 +50,13 @@ export async function bloqueSeguimientos(sb: any, desde: string, hasta: string, 
       cash += monto; leadsCierre.add(info.s.id)
       if (/fee/i.test(p.tipo || "")) nFee++
       if (/^cuota/i.test(p.tipo || "")) nCuota++
-      const nf = Object.entries(info.s.fups || {}).filter(([k, e]: any) => /^\d+$/.test(k) && e?.hecho).length
-      cierres.push(`   ✅ ${info.s.nombre || p.cliente || "Sin nombre"} · ${p.tipo || "Pago"} · ${usd(monto)}${p.closer ? ` · ${p.closer}` : ""} · ${nf} FUP`)
+      const hechos = Object.entries(info.s.fups || {}).filter(([k, e]: any) => /^\d+$/.test(k) && e?.hecho).map(([, e]: any) => e)
+      const nf = hechos.length
+      // último seguimiento hecho antes del pago: se lleva la compra
+      const ultimo = hechos.filter((e: any) => e.fecha && e.fecha <= String(p.fecha).slice(0, 10)).sort((a: any, b: any) => String(a.fecha).localeCompare(String(b.fecha))).pop()
+      const nomUlt = ultimo ? (plantillaPorId(ultimo.plantilla)?.nombre || ultimo.tipo || "sin elegir") : null
+      if (ultimo) { const pl = (porPlantilla[ultimo.plantilla || "_sin"] ||= { env: 0, resp: 0, noResp: 0, compras: 0, cash: 0 }); pl.compras++; pl.cash += monto }
+      cierres.push(`   ✅ ${info.s.nombre || p.cliente || "Sin nombre"} · ${p.tipo || "Pago"} · ${usd(monto)}${p.closer ? ` · ${p.closer}` : ""} · ${nf} FUP${nomUlt ? ` · último: ${nomUlt}` : ""}`)
     }
     const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
     const activos = segs.filter((s: any) => ["Activo", "Reagendó"].includes(s.estado || "Activo"))
@@ -62,6 +71,9 @@ export async function bloqueSeguimientos(sb: any, desde: string, hasta: string, 
       `• Cierres por seguimiento: ${leadsCierre.size} lead${leadsCierre.size === 1 ? "" : "s"} · ${cierres.length} pago${cierres.length === 1 ? "" : "s"} · ${usd(cash)}`,
       `• Fees: ${nFee} · Cuotas: ${nCuota}`,
       ...(cierres.length ? cierres : ["   Sin plata entrada por seguimiento en el período"]),
+      ...(Object.keys(porPlantilla).length ? ["• Por seguimiento:", ...Object.entries(porPlantilla)
+        .sort((a, b) => b[1].compras - a[1].compras || b[1].env - a[1].env)
+        .map(([id, x]) => `   - ${id === "_sin" ? "Sin elegir" : plantillaPorId(id)?.nombre || id}: ${x.env} env. · respondieron ${x.resp}${x.resp + x.noResp ? ` (${Math.round((x.resp / (x.resp + x.noResp)) * 100)}%)` : ""} · compras ${x.compras}${x.cash ? ` (${usd(x.cash)})` : ""}`)] : []),
       `• En seguimiento hoy: ${activos.length} · Vencidos: ${vencidos}`,
     ].join("\n")
   } catch {

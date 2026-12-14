@@ -23,7 +23,9 @@ export type { Lead as LeadSeguimiento }
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error || "Error"); return b })
 const NADA = "-"
 const FUPS = Array.from({ length: 15 }, (_, i) => i + 1)
-const TIPOS_FUP = ["Texto", "Audio", "Foto 1 VW", "Video 1 VW", "Llamada"]
+import { PLANTILLAS_SEGUIMIENTO, TIPOS_FUP, plantillaPorId } from "@/lib/seguimientos-plantillas"
+import { ComparativaTipos, GaleriaTipos } from "@/components/ventas/seguimientos-tipos"
+import { rangoPeriodo } from "@/components/ventas/seguimientos-resumen"
 const CALIFS = ["LEAD S", "LEAD A", "LEAD B", "LEAD C", "LEAD D"]
 const MACROS = ["DUEÑO DE NEGOCIO", "EMPLEADO", "ESTUDIANTE", "SIN CLASIFICAR"]
 const ESTADOS_SEG = ["Activo", "Reagendó", "Cerrado", "Descartado"]
@@ -48,10 +50,10 @@ const ETIQUETAS: Record<string, { label: string; cls: string }> = {
   cerrado: { label: "Cerró", cls: "bg-emerald-600/20 text-emerald-700 dark:text-emerald-300" },
   sin_seguimiento: { label: "Sin seguimiento", cls: "bg-muted text-muted-foreground" },
 }
-const CATEGORIAS = [["todos", "Todos"], ["calificado", "Calificados"], ["fee", "Fee's"], ["presentado", "Presentados"], ["no_show", "No show's"], ["cuota", "Cuota"]] as const
+const CATEGORIAS = [["todos", "Todos"], ["calificado", "Calificados"], ["fee", "Fee's"], ["presentado", "Presentados"], ["no_show", "No show's"], ["cuota", "Cuota"], ["tipos", "Tipos de seguimiento"]] as const
 const ORDENES = [["prioridad", "Prioridad"], ["calificacion", "Más calificados"], ["fecha_desc", "Call más reciente"], ["fecha_asc", "Call más vieja"], ["mas_fups", "Más seguimientos"], ["menos_fups", "Menos seguimientos"], ["ultimo_viejo", "Último FUP más viejo"], ["ultimo_nuevo", "Último FUP más nuevo"], ["proximo", "Próximo contacto"]] as const
 
-type Fup = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; tipo?: string; respondio?: boolean }
+type Fup = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; tipo?: string; respondio?: boolean; plantilla?: string }
 type Seg = { id: string; estado: string; proximo_fup: string | null; situacion: string | null; problema_dolor: string | null; notas: string | null; razon_call: string | null; fups: Record<string, any>; closer: string | null }
 type Lead = {
   key: string; seguimiento: Seg | null; agenda_id: string | null; nombre: string; telefono: string | null; instagram: string | null; closer: string | null; setter: string | null
@@ -95,6 +97,7 @@ export function SeguimientosFichas() {
   const hoy = data?.hoy || new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
   const [periodo, setPeriodo] = useState<Periodo>("dia")
   const [fecha, setFecha] = useState(hoy)
+  const rangoP = rangoPeriodo(periodo, fecha)
 
   const base = useMemo(() => (data?.leads || []).filter(l => {
     const est = l.seguimiento?.estado || "Activo"
@@ -104,7 +107,7 @@ export function SeguimientosFichas() {
     const t = q.trim().toLowerCase()
     return !t || [l.nombre, l.telefono, l.instagram, l.closer].some(x => String(x || "").toLowerCase().includes(t))
   }), [data, estadoSeg, mes, q])
-  const conteo = (c: string) => c === "todos" ? base.length : base.filter(l => l.etiquetas.includes(c)).length
+  const conteo = (c: string) => c === "tipos" ? PLANTILLAS_SEGUIMIENTO.length : c === "todos" ? base.length : base.filter(l => l.etiquetas.includes(c)).length
   const lista = useMemo(() => {
     const out = base.filter(l => cat === "todos" || l.etiquetas.includes(cat))
     const s = (a: string | null) => a || ""
@@ -142,8 +145,9 @@ export function SeguimientosFichas() {
 
     {data && <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <div className="max-h-[80vh] overflow-y-auto rounded-2xl border bg-card lg:col-span-7">
-        {!lista.length && <p className="p-8 text-center text-sm text-muted-foreground">No hay leads con estos filtros.</p>}
-        {lista.map(l => {
+        {cat === "tipos" && <GaleriaTipos leads={data.leads} rango={rangoP} etiqueta={rangoP.label} onAbrir={setSel} />}
+        {cat !== "tipos" && !lista.length && <p className="p-8 text-center text-sm text-muted-foreground">No hay leads con estos filtros.</p>}
+        {cat !== "tipos" && lista.map(l => {
           const prox = l.seguimiento?.proximo_fup
           const venc = prox && prox < hoy, esHoy = prox === hoy
           return <button key={l.key} onClick={() => setSel(l.key)} className={cn("block w-full border-b px-3 py-2.5 text-left last:border-0 hover:bg-muted/50", sel === l.key && "bg-blue-500/10")}>
@@ -163,6 +167,7 @@ export function SeguimientosFichas() {
       </div>
       <div className="space-y-4 lg:col-span-5">
         <ResumenSeguimientos leads={data.leads} hoy={hoy} periodo={periodo} fecha={fecha} closer={closer} />
+        <ComparativaTipos leads={data.leads} rango={rangoP} etiqueta={rangoP.label} onAbrir={setSel} />
         <AuditoriaSeguimientos leads={data.leads} hoy={hoy} onAbrir={setSel} />
       </div>
     </div>}
@@ -321,6 +326,7 @@ function Seguimientos({ l, hoy, onGuardar }: { l: Lead; hoy: string; onGuardar: 
             {h ? <>
               <span className="text-xs">{dia(h.fecha)}</span>
               {h.tipo && <span className="rounded bg-muted px-1.5 text-[11px]">{h.tipo}</span>}
+              {plantillaPorId(h.plantilla) && <span className="rounded bg-emerald-500/15 px-1.5 text-[11px] text-emerald-500">{plantillaPorId(h.plantilla)!.nombre}</span>}
               {h.respondio === true && <span className="text-[11px] font-semibold text-emerald-600">respondió</span>}
               {h.respondio === false && <span className="text-[11px] font-semibold text-red-500">no respondió</span>}
               {!h.hecho && <span className="flex items-center gap-0.5 text-[11px] text-amber-600"><Clock className="h-3 w-3" />preparado</span>}
@@ -339,6 +345,7 @@ function EditorFup({ n, h, hoy, onGuardar }: { n: number; h?: Fup; hoy: string; 
   const [fecha, setFecha] = useState(h?.fecha || hoy)
   const [hecho, setHecho] = useState(h ? h.hecho : true)
   const [tipo, setTipo] = useState(h?.tipo || "")
+  const [plantilla, setPlantilla] = useState(h?.plantilla || "")
   const [resp, setResp] = useState<string>(h?.respondio === true ? "si" : h?.respondio === false ? "no" : NADA)
   const [nota, setNota] = useState(h?.nota || "")
   const [mensaje, setMensaje] = useState(h?.mensaje || "")
@@ -347,6 +354,13 @@ function EditorFup({ n, h, hoy, onGuardar }: { n: number; h?: Fup; hoy: string; 
     <Campo label="Estado">
       <div className="flex gap-1"><Button size="sm" variant={hecho ? "default" : "outline"} onClick={() => setHecho(true)}><CheckCircle2 className="mr-1 h-4 w-4" />Hecho</Button><Button size="sm" variant={!hecho ? "default" : "outline"} onClick={() => setHecho(false)}><Clock className="mr-1 h-4 w-4" />Preparado</Button></div>
     </Campo>
+    <div className="md:col-span-2"><Campo label="Seguimiento usado (del catálogo)">
+      <Select value={plantilla || NADA} onValueChange={v => { const p = plantillaPorId(v); setPlantilla(p?.id || ""); if (p) setTipo(p.tipo) }}>
+        <SelectTrigger><SelectValue placeholder="Elegí cuál mandaste" /></SelectTrigger>
+        <SelectContent><SelectItem value={NADA}>Otro / sin catálogo</SelectItem>{PLANTILLAS_SEGUIMIENTO.map(p => <SelectItem key={p.id} value={p.id}>{p.orden}. {p.nombre} · {p.tipo}</SelectItem>)}</SelectContent>
+      </Select>
+      {plantillaPorId(plantilla)?.imagenes?.length ? <div className="mt-1 flex gap-2">{plantillaPorId(plantilla)!.imagenes!.map(i => <img key={i} src={i} alt="" className="h-16 rounded border object-cover" />)}</div> : null}
+    </Campo></div>
     <Campo label="Tipo de seguimiento">
       <Select value={tipo || NADA} onValueChange={v => setTipo(v === NADA ? "" : v)}><SelectTrigger><SelectValue placeholder="Tipo" /></SelectTrigger><SelectContent><SelectItem value={NADA}>Sin tipo</SelectItem>{TIPOS_FUP.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
     </Campo>
@@ -357,7 +371,7 @@ function EditorFup({ n, h, hoy, onGuardar }: { n: number; h?: Fup; hoy: string; 
     <div className="md:col-span-2"><Campo label="Mensaje enviado o preparado"><Textarea className="min-h-20 text-sm" value={mensaje} maxLength={4000} onChange={e => setMensaje(e.target.value)} /></Campo></div>
     <div className="flex justify-end gap-2 md:col-span-2">
       {h && <Button size="sm" variant="ghost" className="text-red-500" onClick={() => onGuardar({ borrar: true })}>Quitar FUP</Button>}
-      <Button size="sm" onClick={() => onGuardar({ fecha, hecho, tipo: tipo || null, respondio: resp === NADA ? null : resp === "si", nota, mensaje })}>Guardar FUP {n}</Button>
+      <Button size="sm" onClick={() => onGuardar({ fecha, hecho, tipo: tipo || null, plantilla: plantilla || null, respondio: resp === NADA ? null : resp === "si", nota, mensaje })}>Guardar FUP {n}</Button>
     </div>
   </div>
 }
