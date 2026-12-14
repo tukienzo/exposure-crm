@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { TIPOS_FUP as TIPOS_FUP_CAT, plantillaPorId } from "@/lib/seguimientos-plantillas"
+import { cargarPlantillasPropias } from "@/lib/seguimientos-plantillas-server"
 import { createSupabaseAdmin } from "@/lib/supabase-admin"
 import { usuarioActual } from "@/lib/push"
 import { nombreCanonico, CLOSERS_ACTIVOS } from "@/lib/equipo"
@@ -171,6 +172,7 @@ export async function PATCH(request: Request) {
       else updates[k] = texto(v)
     }
     if (fup !== undefined) {
+      if (plantilla) await cargarPlantillasPropias().catch(() => null)
       const n = Number(fup)
       if (!Number.isInteger(n) || n < 1 || n > 15) return NextResponse.json({ error: "FUP inválido (1 a 15)" }, { status: 400 })
       type Entrada = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; link?: string; adjuntos?: { url: string; nombre: string; tipo: string }[]; tipo?: string; respondio?: boolean | null; plantilla?: string }

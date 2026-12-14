@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import type { LeadSeguimiento as Lead } from "@/components/ventas/seguimientos-fichas"
-import { PLANTILLAS_SEGUIMIENTO, TIPOS_FUP } from "@/lib/seguimientos-plantillas"
+import { todasPlantillas, TIPOS_FUP } from "@/lib/seguimientos-plantillas"
 import { SIN, statsPlantillas } from "@/components/ventas/seguimientos-tipos"
 
 export type Periodo = "dia" | "semana" | "mes"
@@ -24,7 +24,7 @@ const TIPOS: string[] = [...TIPOS_FUP, "Sin tipo"]
 // Una línea por seguimiento del catálogo usado en el período: enviados · respondieron · compras.
 function lineasPlantillas(leads: Lead[], r: { desde: string; hasta: string }) {
   const st = statsPlantillas(leads, r)
-  const usados = [...PLANTILLAS_SEGUIMIENTO.map(p => ({ n: p.nombre, s: st[p.id] })), { n: "Sin elegir", s: st[SIN] }].filter(x => x.s?.enviados || x.s?.compras)
+  const usados = [...todasPlantillas().map(p => ({ n: p.nombre, s: st[p.id] })), { n: "Sin elegir", s: st[SIN] }].filter(x => x.s?.enviados || x.s?.compras)
   if (!usados.length) return ["• Ningún seguimiento del catálogo cargado en el período"]
   return usados.map(({ n, s }) => `• ${n}: ${s.enviados} enviados · respondieron ${s.resp}${s.resp + s.noResp ? ` (${Math.round((s.resp / (s.resp + s.noResp)) * 100)} %)` : ""} · compras ${s.compras}${s.cash ? ` (${usd(s.cash)})` : ""}`)
 }

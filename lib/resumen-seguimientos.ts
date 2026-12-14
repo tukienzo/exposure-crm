@@ -4,11 +4,13 @@
 // Si algo falla devuelve "" para no romper el reporte.
 import { tel9 } from "@/lib/embudo-atribucion"
 import { plantillaPorId } from "@/lib/seguimientos-plantillas"
+import { cargarPlantillasPropias } from "@/lib/seguimientos-plantillas-server"
 
 const usd = (n: number) => `USD ${Math.round(n).toLocaleString("es-AR")}`
 
 export async function bloqueSeguimientos(sb: any, desde: string, hasta: string, closer: string, pagos: any[]): Promise<string> {
   try {
+    await cargarPlantillasPropias(sb).catch(() => null)
     let q = sb.from("seguimientos").select("id,agenda_id,nombre,telefono,closer,fecha_call,estado,proximo_fup,fups").limit(3000)
     if (closer && closer !== "todos") q = q.ilike("closer", `%${closer}%`)
     const { data: segs, error } = await q

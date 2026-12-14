@@ -19,6 +19,9 @@ export type PlantillaSeguimiento = {
   objetivo?: string
   momento?: (typeof MOMENTOS)[number]
   autor?: string
+  archivos?: { url: string; tipo: string; nombre?: string }[]   // subidos a mano desde el CRM (audio, video, imagen, PDF)
+  propia?: boolean           // cargado a mano desde Ventas → Seguimientos (vive en crm_config, no en este archivo)
+  creado_por?: string
 }
 
 export const PLANTILLAS_SEGUIMIENTO: PlantillaSeguimiento[] = [
@@ -45,6 +48,14 @@ export const PLANTILLAS_SEGUIMIENTO: PlantillaSeguimiento[] = [
   { id: "recordatorio-cuota", nombre: "Recordatorio de próxima cuota", tipo: "Texto", orden: 9, autor: "Cristian", momento: "Próxima cuota",
     objetivo: "Continuidad y cumplimiento: recordar antes del vencimiento, confirmar el pago y actualizar el estado.",
     texto: "Buenas, [nombre]. ¿Cómo venís? Te escribo para recordarte que se acerca la fecha de tu próxima cuota, correspondiente al [fecha]. Quería anticipártelo para que podamos mantener todo organizado y que sigas avanzando con el programa sin inconvenientes. Cualquier cosa, estoy atento." },
+  { id: "puedo-hacerte-una-pregunta", nombre: "¿Puedo hacerte una pregunta?", tipo: "Texto", orden: 10, texto: "Puedo hacerte una pregunta?", momento: "Lead frío" },
 ]
 
-export const plantillaPorId = (id?: string | null) => PLANTILLAS_SEGUIMIENTO.find(p => p.id === id) || null
+// Los que se cargan a mano desde el CRM (botón «Agregar seguimiento»). Viven en crm_config (clave seg_plantilla:<id>)
+// y se registran al leerlos de /api/seguimientos/plantillas (cliente) o con cargarPlantillasPropias (servidor).
+let PROPIAS: PlantillaSeguimiento[] = []
+export const PREFIJO_PROPIAS = "seg_plantilla:"
+export function registrarPlantillas(lista: PlantillaSeguimiento[]) { PROPIAS = lista.map(p => ({ ...p, propia: true })) }
+export const todasPlantillas = () => [...PLANTILLAS_SEGUIMIENTO, ...PROPIAS]
+
+export const plantillaPorId = (id?: string | null) => todasPlantillas().find(p => p.id === id) || null

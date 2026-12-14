@@ -23,8 +23,8 @@ export type { Lead as LeadSeguimiento }
 const fetcher = (url: string) => fetch(url, { cache: "no-store" }).then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error || "Error"); return b })
 const NADA = "-"
 const FUPS = Array.from({ length: 15 }, (_, i) => i + 1)
-import { PLANTILLAS_SEGUIMIENTO, TIPOS_FUP, plantillaPorId } from "@/lib/seguimientos-plantillas"
-import { ComparativaTipos, GaleriaTipos } from "@/components/ventas/seguimientos-tipos"
+import { todasPlantillas, TIPOS_FUP, plantillaPorId } from "@/lib/seguimientos-plantillas"
+import { ComparativaTipos, GaleriaTipos, NuevoSeguimiento, usePlantillas } from "@/components/ventas/seguimientos-tipos"
 import { rangoPeriodo } from "@/components/ventas/seguimientos-resumen"
 const CALIFS = ["LEAD S", "LEAD A", "LEAD B", "LEAD C", "LEAD D"]
 const MACROS = ["DUEÑO DE NEGOCIO", "EMPLEADO", "ESTUDIANTE", "SIN CLASIFICAR"]
@@ -93,6 +93,8 @@ export function SeguimientosFichas() {
   const [mes, setMes] = useState("")
   const [q, setQ] = useState("")
   const [sel, setSel] = useState<string | null>(null)
+  const { recargar: recargarPlantillas } = usePlantillas()
+  const [altaSeg, setAltaSeg] = useState(false)
   const { data, error, isLoading, mutate } = useSWR<Resp>(`/api/seguimientos/fichas?closer=${encodeURIComponent(closer)}`, fetcher, { revalidateOnFocus: true })
   const hoy = data?.hoy || new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
   const [periodo, setPeriodo] = useState<Periodo>("dia")
@@ -107,7 +109,7 @@ export function SeguimientosFichas() {
     const t = q.trim().toLowerCase()
     return !t || [l.nombre, l.telefono, l.instagram, l.closer].some(x => String(x || "").toLowerCase().includes(t))
   }), [data, estadoSeg, mes, q])
-  const conteo = (c: string) => c === "tipos" ? PLANTILLAS_SEGUIMIENTO.length : c === "todos" ? base.length : base.filter(l => l.etiquetas.includes(c)).length
+  const conteo = (c: string) => c === "tipos" ? todasPlantillas().length : c === "todos" ? base.length : base.filter(l => l.etiquetas.includes(c)).length
   const lista = useMemo(() => {
     const out = base.filter(l => cat === "todos" || l.etiquetas.includes(cat))
     const s = (a: string | null) => a || ""
@@ -132,6 +134,8 @@ export function SeguimientosFichas() {
       closer={closer} setCloser={setCloser} closers={data.closers} soloPropios={data.yo.soloPropios} onAbrir={setSel} />}
     <div className="flex flex-wrap gap-1">
       {CATEGORIAS.map(([v, l]) => <Button key={v} size="sm" variant={cat === v ? "default" : "outline"} onClick={() => setCat(v)}>{l} <span className="ml-1 rounded bg-black/10 px-1 text-[10px] dark:bg-white/10">{conteo(v)}</span></Button>)}
+      <Button size="sm" className="ml-auto gap-1 bg-emerald-600 text-white hover:bg-emerald-500" onClick={() => setAltaSeg(true)}>+ Agregar seguimiento</Button>
+      <NuevoSeguimiento abierto={altaSeg} onCerrar={() => setAltaSeg(false)} onCreado={() => { recargarPlantillas(); setCat("tipos") }} />
     </div>
     <div className="flex flex-wrap items-center gap-2">
       <Select value={orden} onValueChange={setOrden}><SelectTrigger className="w-48"><SelectValue /></SelectTrigger><SelectContent>{ORDENES.map(([v, l]) => <SelectItem key={v} value={v}>Ordenar: {l}</SelectItem>)}</SelectContent></Select>
@@ -357,7 +361,7 @@ function EditorFup({ n, h, hoy, onGuardar }: { n: number; h?: Fup; hoy: string; 
     <div className="md:col-span-2"><Campo label="Seguimiento usado (del catálogo)">
       <Select value={plantilla || NADA} onValueChange={v => { const p = plantillaPorId(v); setPlantilla(p?.id || ""); if (p) setTipo(p.tipo) }}>
         <SelectTrigger><SelectValue placeholder="Elegí cuál mandaste" /></SelectTrigger>
-        <SelectContent><SelectItem value={NADA}>Otro / sin catálogo</SelectItem>{PLANTILLAS_SEGUIMIENTO.map(p => <SelectItem key={p.id} value={p.id}>{p.orden}. {p.nombre} · {p.tipo}</SelectItem>)}</SelectContent>
+        <SelectContent><SelectItem value={NADA}>Otro / sin catálogo</SelectItem>{todasPlantillas().map(p => <SelectItem key={p.id} value={p.id}>{p.orden}. {p.nombre} · {p.tipo}</SelectItem>)}</SelectContent>
       </Select>
       {plantillaPorId(plantilla)?.imagenes?.length ? <div className="mt-1 flex gap-2">{plantillaPorId(plantilla)!.imagenes!.map(i => <img key={i} src={i} alt="" className="h-16 rounded border object-cover" />)}</div> : null}
     </Campo></div>
