@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { PLANTILLAS_SEGUIMIENTO, type PlantillaSeguimiento } from "@/lib/seguimientos-plantillas"
+import { MOMENTOS, PLANTILLAS_SEGUIMIENTO, type PlantillaSeguimiento } from "@/lib/seguimientos-plantillas"
 import type { LeadSeguimiento as Lead } from "@/components/ventas/seguimientos-fichas"
 
 export type Rango = { desde: string; hasta: string } | null
@@ -74,15 +74,19 @@ function ListaLeads({ ver, onCerrar, onAbrir }: { ver: Ver | null; onCerrar: () 
 export function GaleriaTipos({ leads, rango, etiqueta, onAbrir }: { leads: Lead[]; rango: Rango; etiqueta: string; onAbrir: (k: string) => void }) {
   const st = useMemo(() => statsPlantillas(leads, rango), [leads, rango?.desde, rango?.hasta])
   const [zoom, setZoom] = useState<string | null>(null)
+  const [momento, setMomento] = useState<string>("Todos")
   const [ver, setVer] = useState<Ver | null>(null)
   const card = (p: PlantillaSeguimiento) => {
     const s = st[p.id] || nuevo()
     return <Card key={p.id} className="flex flex-col gap-2 border-white/10 bg-zinc-900/40 p-3">
       <div className="flex items-start justify-between gap-2">
-        <div><p className="text-sm font-bold">{p.nombre}</p><p className="text-[11px] text-muted-foreground">FUP {p.orden} · {p.tipo}{p.autor ? ` · ${p.autor}` : ""}</p></div>
+        <div><p className="text-sm font-bold">{p.nombre}</p><p className="text-[11px] text-muted-foreground">Paso {p.orden}{p.autor ? ` · de ${p.autor}` : ""}</p></div>
         <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-blue-400">{p.tipo}</span>
       </div>
-      {p.texto && <p className="rounded-lg bg-emerald-900/30 px-2 py-1 text-sm">{p.texto}</p>}
+      {p.momento && <span className="w-fit rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">{p.momento}</span>}
+      {p.texto && <p title={p.texto} className="line-clamp-4 whitespace-pre-line rounded-lg bg-emerald-900/30 px-2 py-1 text-sm">{p.texto}</p>}
+      {p.link && <a href={p.link} target="_blank" rel="noreferrer" className="truncate text-xs text-blue-400 hover:underline">{p.link}</a>}
+      {p.objetivo && <p className="text-[11px] text-muted-foreground"><b>Objetivo:</b> {p.objetivo}</p>}
       {!!p.imagenes?.length && <div className="flex gap-2">{p.imagenes.map(i => <Foto key={i} src={i} onClick={() => setZoom(i)} />)}</div>}
       <div className="grid grid-cols-4 gap-1 border-t border-white/5 pt-2 text-center">
         {[["Enviados", String(s.enviados)], ["Respuesta", pct(s.resp, s.resp + s.noResp)], ["Compras", String(s.compras)], ["Cash", s.cash ? `$${s.cash.toLocaleString("es-AR")}` : "—"]].map(([t, v]) =>
@@ -96,8 +100,9 @@ export function GaleriaTipos({ leads, rango, etiqueta, onAbrir }: { leads: Lead[
   }
   const sin = st[SIN]
   return <div className="space-y-3 p-3">
-    <p className="text-xs text-muted-foreground">Seguimientos del catálogo · {etiqueta}. Para medir uno, elegilo en el FUP de la ficha («Seguimiento usado»).</p>
-    <div className="grid gap-3 md:grid-cols-2">{PLANTILLAS_SEGUIMIENTO.map(card)}</div>
+    <p className="text-xs text-muted-foreground">Seguimientos del catálogo · {etiqueta}. Para medir uno, elegilo en el FUP de la ficha («Seguimiento usado»). El recurso se elige según el momento del lead: no se le manda todo a todos.</p>
+    <div className="flex flex-wrap gap-1">{["Todos", ...MOMENTOS].map(m => <Button key={m} size="sm" className="h-6 px-2 text-[11px]" variant={momento === m ? "default" : "outline"} onClick={() => setMomento(m)}>{m}</Button>)}</div>
+    <div className="grid gap-3 md:grid-cols-2">{PLANTILLAS_SEGUIMIENTO.filter(p => momento === "Todos" || p.momento === momento).map(card)}</div>
     {sin?.enviados ? <p className="text-[11px] text-muted-foreground">Además hay {sin.enviados} FUP sin seguimiento del catálogo elegido ({sin.compras} compras).</p> : null}
     <Dialog open={!!zoom} onOpenChange={o => { if (!o) setZoom(null) }}>
       <DialogContent className="max-w-md"><DialogTitle className="sr-only">Imagen</DialogTitle>
