@@ -42,6 +42,8 @@ import { aovDia1 } from "@/lib/closing-whatsapp-formatter"
 import { cn } from "@/lib/utils"
 import { AuditoriaMensual } from "@/components/ventas/auditoria-mensual"
 import { RevisionCruces } from "@/components/ventas/revision-cruces"
+import { BloqueSeguimientosResumen } from "@/components/ventas/seguimientos-resumen"
+import { FichaSeguimientoDialog } from "@/components/ventas/seguimientos-fichas"
 
 
 // Las objeciones se guardan juntas en motivo_no_cierre, separadas por " · ". Se suman, no se pisan.
@@ -88,6 +90,7 @@ export default function ResumenVentasPage() {
 
   // Estado para el modal de edición de lead comercial enriquecido
   const [modalLeadAbierto, setModalLeadAbierto] = useState(false)
+  const [fichaSegAgenda, setFichaSegAgenda] = useState<string | number | null>(null)
   const [leadEditando, setLeadEditando] = useState<CallDetalle | null>(null)
   const [cargandoAgendaId, setCargandoAgendaId] = useState<string | number | null>(null)
   const [tabModal, setTabModal] = useState<"comercial" | "contacto" | "llamada" | "contexto">("comercial")
@@ -1708,6 +1711,8 @@ export default function ResumenVentasPage() {
               <AuditoriaMensual onAbrirFicha={abrirEdicionLead} />
             </div>
           </div>
+          {/* Seguimientos del período (mismos filtros): métricas, re-agendas y comparativa de seguimientos */}
+          <BloqueSeguimientosResumen periodo={periodo} fecha={fecha} closer={closer} />
         </TabsContent>
 
         {/* ============================================================== */}
@@ -1792,6 +1797,7 @@ export default function ResumenVentasPage() {
       </Tabs>
 
       {/* Modal / Dialog Completo de Edición de Lead */}
+      <FichaSeguimientoDialog agendaId={fichaSegAgenda} onCerrar={() => setFichaSegAgenda(null)} />
       <Dialog open={modalLeadAbierto} onOpenChange={setModalLeadAbierto}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col bg-zinc-950 border-white/10 text-white p-0">
           <DialogHeader className="px-6 pt-6 pb-4 border-b border-white/10">
@@ -1805,6 +1811,8 @@ export default function ResumenVentasPage() {
                   Modificá los datos comerciales, asignación de closer, llamada y contexto del lead en Agendas.
                 </DialogDescription>
               </div>
+              {leadEditando?.agenda_id && <Button type="button" size="sm" variant="outline" onClick={() => setFichaSegAgenda(leadEditando.agenda_id ?? null)}
+                className="h-8 border-emerald-500/30 text-xs text-emerald-400 hover:bg-emerald-500/10">📲 Ficha de seguimiento</Button>}
             </div>
 
             {/* Pestañas de navegación rápida dentro de la ficha */}

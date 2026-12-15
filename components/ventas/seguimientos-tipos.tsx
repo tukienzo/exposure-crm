@@ -18,10 +18,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { MOMENTOS, TIPOS_FUP, registrarPlantillas, todasPlantillas, type PlantillaSeguimiento } from "@/lib/seguimientos-plantillas"
 import type { LeadSeguimiento as Lead } from "@/components/ventas/seguimientos-fichas"
+import { reagendasDe } from "@/lib/seguimientos-reagendas"
 
 export type Rango = { desde: string; hasta: string } | null
-type Stat = { enviados: number; resp: number; noResp: number; leads: Map<string, Lead>; compras: number; cash: number; compradores: Map<string, Lead>; respLeads: Map<string, Lead> }
-const nuevo = (): Stat => ({ enviados: 0, resp: 0, noResp: 0, leads: new Map(), compras: 0, cash: 0, compradores: new Map(), respLeads: new Map() })
+type Stat = { enviados: number; resp: number; noResp: number; leads: Map<string, Lead>; compras: number; cash: number; compradores: Map<string, Lead>; respLeads: Map<string, Lead>; agendas: number; agendaron: Map<string, Lead> }
+const nuevo = (): Stat => ({ enviados: 0, resp: 0, noResp: 0, leads: new Map(), compras: 0, cash: 0, compradores: new Map(), respLeads: new Map(), agendas: 0, agendaron: new Map() })
 export const SIN = "_sin"
 const pct = (a: number, b: number) => b ? `${Math.round((a / b) * 100)} %` : "—"
 const usd = (n: number) => `USD ${n.toLocaleString("es-AR")}`
@@ -46,6 +47,10 @@ export function statsPlantillas(leads: Lead[], r: Rango) {
       s.enviados++; s.leads.set(l.key, l)
       if (e.respondio === true) { s.resp++; s.respLeads.set(l.key, l) }
       if (e.respondio === false) s.noResp++
+    }
+    for (const r of reagendasDe(l.seguimiento?.fups, l.agendas_posteriores)) {
+      if (!en(r.fecha)) continue
+      const s = de(r.plantilla || undefined); s.agendas++; s.agendaron.set(l.key, l)
     }
     const call = String(l.fecha_call || "").slice(0, 10)
     for (const p of l.pagos) {
@@ -103,11 +108,11 @@ export function GaleriaTipos({ leads, rango, etiqueta, onAbrir }: { leads: Lead[
       {p.archivos?.filter(a => !a.tipo.startsWith("image/")).map(a => a.tipo.startsWith("audio/") ? <audio key={a.url} controls preload="none" src={a.url} className="w-full" />
         : a.tipo.startsWith("video/") ? <video key={a.url} controls preload="metadata" src={a.url} className="max-h-60 w-full rounded-md border border-white/10" />
         : <a key={a.url} href={a.url} target="_blank" rel="noreferrer" className="truncate text-xs text-blue-400 hover:underline">📄 {a.nombre || "Archivo"}</a>)}
-      <div className="grid grid-cols-4 gap-1 border-t border-white/5 pt-2 text-center">
-        {[["Enviados", String(s.enviados)], ["Respuesta", pct(s.resp, s.resp + s.noResp)], ["Compras", String(s.compras)], ["Cash", s.cash ? `$${s.cash.toLocaleString("es-AR")}` : "—"]].map(([t, v]) =>
+      <div className="grid grid-cols-5 gap-1 border-t border-white/5 pt-2 text-center">
+        {[["Enviados", String(s.enviados)], ["Respuesta", pct(s.resp, s.resp + s.noResp)], ["Agendas", String(s.agendas)], ["Compras", String(s.compras)], ["Cash", s.cash ? `$${s.cash.toLocaleString("es-AR")}` : "—"]].map(([t, v]) =>
           <div key={t}><p className="text-base font-bold tabular-nums">{v}</p><p className="text-[10px] text-muted-foreground">{t}</p></div>)}
       </div>
-      <Button variant="ghost" onClick={() => setVer({ titulo: p.nombre, leads: [...s.leads.values()], extra: l => s.compradores.has(l.key) ? "compró" : s.respLeads.has(l.key) ? "respondió" : `${l.fups_hechos} FUP` })}
+      <Button variant="ghost" onClick={() => setVer({ titulo: p.nombre, leads: [...s.leads.values()], extra: l => s.compradores.has(l.key) ? "compró" : s.agendaron.has(l.key) ? "re-agendó" : s.respLeads.has(l.key) ? "respondió" : `${l.fups_hechos} FUP` })}
         className="flex h-7 w-full items-center justify-center gap-1 border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25">
         <Info className="h-3 w-3" />Ver leads
       </Button>
@@ -143,16 +148,17 @@ export function GaleriaTipos({ leads, rango, etiqueta, onAbrir }: { leads: Lead[
 // ───────── Comparativa de seguimientos: columna derecha ─────────
 export function ComparativaTipos({ leads, rango, etiqueta, onAbrir }: { leads: Lead[]; rango: Rango; etiqueta: string; onAbrir: (k: string) => void }) {
   const [todo, setTodo] = useState(false)
-  const [orden, setOrden] = useState<"respuesta" | "compras" | "enviados">("respuesta")
+  const [orden, setOrden] = useState<"respuesta" | "agendas" | "compras" | "enviados">("respuesta")
   const [ver, setVer] = useState<Ver | null>(null)
   const st = useMemo(() => statsPlantillas(leads, todo ? null : rango), [leads, todo, rango?.desde, rango?.hasta])
   const { plantillas } = usePlantillas()
   const filas = [...plantillas.map(p => ({ id: p.id, nombre: p.nombre, img: p.imagenes?.[0], tipo: p.tipo, s: st[p.id] || nuevo() })),
     ...(st[SIN]?.enviados ? [{ id: SIN, nombre: "Sin elegir", img: undefined, tipo: "—", s: st[SIN] }] : [])]
   const tasa = (s: Stat) => s.resp + s.noResp ? s.resp / (s.resp + s.noResp) : -1
-  filas.sort((a, b) => orden === "compras" ? b.s.compras - a.s.compras || b.s.cash - a.s.cash : orden === "enviados" ? b.s.enviados - a.s.enviados : tasa(b.s) - tasa(a.s) || b.s.enviados - a.s.enviados)
+  filas.sort((a, b) => orden === "compras" ? b.s.compras - a.s.compras || b.s.cash - a.s.cash : orden === "agendas" ? b.s.agendas - a.s.agendas || b.s.enviados - a.s.enviados : orden === "enviados" ? b.s.enviados - a.s.enviados : tasa(b.s) - tasa(a.s) || b.s.enviados - a.s.enviados)
   const maxE = Math.max(1, ...filas.map(f => f.s.enviados))
-  const ganador = filas.find(f => f.id !== SIN && f.s.resp + f.s.noResp >= 3)
+  const ganador = [...filas].filter(f => f.id !== SIN && f.s.resp + f.s.noResp >= 3).sort((a, b) => tasa(b.s) - tasa(a.s))[0]
+  const agendador = [...filas].filter(f => f.id !== SIN && f.s.agendas > 0).sort((a, b) => b.s.agendas - a.s.agendas || a.s.enviados - b.s.enviados)[0]
 
   return <Card className="space-y-3 border-white/10 bg-zinc-950 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -163,11 +169,12 @@ export function ComparativaTipos({ leads, rango, etiqueta, onAbrir }: { leads: L
       </div>
     </div>
     <div className="flex gap-1 text-[11px]">Ordenar por:
-      {(["respuesta", "compras", "enviados"] as const).map(o => <button key={o} onClick={() => setOrden(o)} className={cn("rounded px-1.5", orden === o ? "bg-emerald-500/20 text-emerald-300" : "text-muted-foreground")}>{o}</button>)}
+      {(["respuesta", "agendas", "compras", "enviados"] as const).map(o => <button key={o} onClick={() => setOrden(o)} className={cn("rounded px-1.5", orden === o ? "bg-emerald-500/20 text-emerald-300" : "text-muted-foreground")}>{o}</button>)}
     </div>
     {ganador && <p className="border-l-2 border-emerald-500 bg-zinc-900/60 px-2 py-1 text-[11px]">El que más respuesta saca: <b>{ganador.nombre}</b> ({pct(ganador.s.resp, ganador.s.resp + ganador.s.noResp)} sobre {ganador.s.resp + ganador.s.noResp} con dato).</p>}
+    {agendador && <p className="border-l-2 border-violet-500 bg-zinc-900/60 px-2 py-1 text-[11px]">El que más re-agenda: <b>{agendador.nombre}</b> ({agendador.s.agendas} agenda{agendador.s.agendas === 1 ? "" : "s"} sobre {agendador.s.enviados} enviados).</p>}
     <div className="space-y-2">
-      {filas.map(f => <button key={f.id} onClick={() => setVer({ titulo: f.nombre, leads: [...f.s.leads.values()], extra: l => f.s.compradores.has(l.key) ? "compró" : f.s.respLeads.has(l.key) ? "respondió" : `${l.fups_hechos} FUP` })}
+      {filas.map(f => <button key={f.id} onClick={() => setVer({ titulo: f.nombre, leads: [...f.s.leads.values()], extra: l => f.s.compradores.has(l.key) ? "compró" : f.s.agendaron.has(l.key) ? "re-agendó" : f.s.respLeads.has(l.key) ? "respondió" : `${l.fups_hechos} FUP` })}
         className="flex w-full items-center gap-2 rounded-lg border border-white/5 p-2 text-left hover:bg-white/5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {f.img ? <img src={f.img} alt="" className="h-9 w-9 shrink-0 rounded object-cover" /> : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-white/5 text-[9px] text-muted-foreground">{f.tipo}</span>}
@@ -177,13 +184,14 @@ export function ComparativaTipos({ leads, rango, etiqueta, onAbrir }: { leads: L
           <div className="mt-1 flex gap-3 text-[10px] text-muted-foreground">
             <span>respuesta <b className="text-zinc-200">{pct(f.s.resp, f.s.resp + f.s.noResp)}</b></span>
             <span>leads {f.s.leads.size}</span>
+            <span>agendas <b className="text-violet-400">{f.s.agendas}</b></span>
             <span>compras <b className="text-emerald-400">{f.s.compras}</b></span>
             <span>{f.s.cash ? usd(f.s.cash) : ""}</span>
           </div>
         </div>
       </button>)}
     </div>
-    <p className="text-[10px] text-muted-foreground">Respuesta = respondió ÷ FUP con efectividad cargada. Compra = pago posterior a la call atribuido al último seguimiento hecho antes de pagar.</p>
+    <p className="text-[10px] text-muted-foreground">Respuesta = respondió ÷ FUP con efectividad cargada. Agenda = el lead volvió a agendar (agenda nueva creada después de la call, o «agendó» marcado en el FUP), atribuida al último seguimiento hecho antes. Compra = pago posterior a la call atribuido al último seguimiento hecho antes de pagar.</p>
     <ListaLeads ver={ver} onCerrar={() => setVer(null)} onAbrir={onAbrir} />
   </Card>
 }

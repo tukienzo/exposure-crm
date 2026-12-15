@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic"
 const MANAGERS = new Set(["CEO", "Sales Manager", "Manager MKT"])
 const hoyAR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
 const digitos = (v: unknown) => String(v || "").replace(/\D/g, "").slice(-10)
-const AGENDA_COLS = "id,person_id,nombre,telefono,instagram,email,fecha_closer,fecha_agenda,closer,setter,estado,show,cerro,calificacion,lead_score_grade,lead_score,calificaba_realmente,ocupacion,ingresos,inversion,problema_actual,tiempo_problema,intentos_previos,motivo_urgencia,motivo_no_cierre,link_fathom,fuente"
+const AGENDA_COLS = "id,created_at,person_id,nombre,telefono,instagram,email,fecha_closer,fecha_agenda,closer,setter,estado,show,cerro,calificacion,lead_score_grade,lead_score,calificaba_realmente,ocupacion,ingresos,inversion,problema_actual,tiempo_problema,intentos_previos,motivo_urgencia,motivo_no_cierre,link_fathom,fuente"
 
 export async function GET(request: Request) {
   try {
@@ -65,6 +65,21 @@ export async function GET(request: Request) {
       const { data } = await sb.from("pagos").select("id,fecha,tipo,monto,closer,telefono,person_id,operacion,voided_at").is("voided_at", null).gte("fecha", desde).limit(2000)
       for (const pg of data || []) if (tels.includes(digitos(pg.telefono)) && !pagos.some(x => x.id === pg.id)) pagos.push(pg)
     }
+    // agendas posteriores de la misma persona (re-agendas): todas las agendas de esas personas, sin filtro de closer
+    const todasDePersona: Record<string, any>[] = []
+    for (let i = 0; i < personas.length; i += 150) {
+      const { data } = await sb.from("agendas").select("id,person_id,telefono,created_at,fecha_agenda,fecha_closer,show,cerro,estado").in("person_id", personas.slice(i, i + 150))
+      todasDePersona.push(...(data || []))
+    }
+    const posterioresDe = (a: Record<string, any> | undefined) => {
+      if (!a) return []
+      const call = String(a.fecha_closer || "").slice(0, 10)
+      if (!call) return []
+      const pool = a.person_id ? todasDePersona.filter(x => x.person_id === a.person_id) : agendas.filter(x => digitos(a.telefono).length >= 8 && digitos(x.telefono) === digitos(a.telefono))
+      return pool.filter(x => String(x.id) !== String(a.id) && x.estado !== "Archivada manualmente" && String(x.created_at || x.fecha_agenda || "").slice(0, 10) > call)
+        .map(x => ({ id: String(x.id), creada: String(x.created_at || x.fecha_agenda).slice(0, 10), fecha_call: x.fecha_closer || null, show: x.show, cerro: x.cerro }))
+        .sort((x, y) => x.creada.localeCompare(y.creada))
+    }
     const pagosDe = (a: Record<string, any> | undefined) => !a ? [] : pagos
       .filter(pg => (a.person_id && pg.person_id === a.person_id) || (!a.person_id && digitos(a.telefono).length >= 8 && digitos(pg.telefono) === digitos(a.telefono)))
       .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
@@ -99,10 +114,11 @@ export async function GET(request: Request) {
         calificacion: calif, calificaba_realmente: a?.calificaba_realmente || null,
         arquetipo: arq.macro, subarquetipo: arq.subarquetipo, ocupacion: a?.ocupacion || null,
         agenda: a ? {
-          estado: a.estado, show: a.show, cerro: a.cerro, ingresos: a.ingresos, inversion: a.inversion, problema_actual: a.problema_actual,
+          email: a.email, estado: a.estado, show: a.show, cerro: a.cerro, ingresos: a.ingresos, inversion: a.inversion, problema_actual: a.problema_actual,
           tiempo_problema: a.tiempo_problema, intentos_previos: a.intentos_previos, motivo_urgencia: a.motivo_urgencia,
           motivo_no_cierre: a.motivo_no_cierre, link_fathom: a.link_fathom, fuente: a.fuente, lead_score: a.lead_score,
         } : null,
+        agendas_posteriores: posterioresDe(a),
         pagos: lp, pagado: lp.reduce((s, x) => s + x.monto, 0),
         etiquetas, fups_hechos: hechos.length, ultimo_fup: ultimo,
         respondidos: hechos.filter(e => e.respondio === true).length, sin_respuesta: hechos.filter(e => e.respondio === false).length,

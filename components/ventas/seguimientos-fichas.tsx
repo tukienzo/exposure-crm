@@ -26,6 +26,8 @@ const FUPS = Array.from({ length: 15 }, (_, i) => i + 1)
 import { todasPlantillas, TIPOS_FUP, plantillaPorId } from "@/lib/seguimientos-plantillas"
 import { ComparativaTipos, GaleriaTipos, NuevoSeguimiento, usePlantillas } from "@/components/ventas/seguimientos-tipos"
 import { rangoPeriodo } from "@/components/ventas/seguimientos-resumen"
+import { CLOSERS_ACTIVOS, SETTERS_TODOS } from "@/lib/equipo"
+import type { AgendaPosterior } from "@/lib/seguimientos-reagendas"
 const CALIFS = ["LEAD S", "LEAD A", "LEAD B", "LEAD C", "LEAD D"]
 const MACROS = ["DUEÑO DE NEGOCIO", "EMPLEADO", "ESTUDIANTE", "SIN CLASIFICAR"]
 const ESTADOS_SEG = ["Activo", "Reagendó", "Cerrado", "Descartado"]
@@ -53,12 +55,12 @@ const ETIQUETAS: Record<string, { label: string; cls: string }> = {
 const CATEGORIAS = [["todos", "Todos"], ["calificado", "Calificados"], ["fee", "Fee's"], ["presentado", "Presentados"], ["no_show", "No show's"], ["cuota", "Cuota"], ["tipos", "Tipos de seguimiento"]] as const
 const ORDENES = [["prioridad", "Prioridad"], ["calificacion", "Más calificados"], ["fecha_desc", "Call más reciente"], ["fecha_asc", "Call más vieja"], ["mas_fups", "Más seguimientos"], ["menos_fups", "Menos seguimientos"], ["ultimo_viejo", "Último FUP más viejo"], ["ultimo_nuevo", "Último FUP más nuevo"], ["proximo", "Próximo contacto"]] as const
 
-type Fup = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; tipo?: string; respondio?: boolean; plantilla?: string }
+type Fup = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; tipo?: string; respondio?: boolean; plantilla?: string; agendo?: boolean }
 type Seg = { id: string; estado: string; proximo_fup: string | null; situacion: string | null; problema_dolor: string | null; notas: string | null; razon_call: string | null; fups: Record<string, any>; closer: string | null }
 type Lead = {
   key: string; seguimiento: Seg | null; agenda_id: string | null; nombre: string; telefono: string | null; instagram: string | null; closer: string | null; setter: string | null
   fecha_call: string | null; calificacion: string | null; calificaba_realmente: string | null; arquetipo: string; subarquetipo: string | null; ocupacion: string | null
-  agenda: null | Record<string, any>; pagos: { fecha: string; tipo: string; monto: number; closer: string | null }[]; pagado: number
+  agenda: null | Record<string, any>; agendas_posteriores: AgendaPosterior[]; pagos: { fecha: string; tipo: string; monto: number; closer: string | null }[]; pagado: number
   etiquetas: string[]; fups_hechos: number; ultimo_fup: string | null; respondidos: number; sin_respuesta: number
 }
 type Resp = { yo: { primerNombre: string; manager: boolean; soloPropios: boolean }; closers: string[]; hoy: string; leads: Lead[] }
@@ -192,7 +194,7 @@ async function pedir(url: string, method: string, body: unknown) {
 }
 
 function Ficha({ l, hoy, onCambio, onAlta }: { l: Lead; hoy: string; onCambio: () => void; onAlta: (key: string) => void }) {
-  const [tab, setTab] = useState<"estado" | "seguimientos" | "calificacion" | "diagnostico">("seguimientos")
+  const [tab, setTab] = useState<"datos" | "estado" | "seguimientos" | "calificacion" | "diagnostico">("seguimientos")
   const [guardando, setGuardando] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const seg = l.seguimiento
@@ -225,7 +227,7 @@ function Ficha({ l, hoy, onCambio, onAlta }: { l: Lead; hoy: string; onCambio: (
     catch (e) { setMsg((e as Error).message) } finally { setGuardando(false) }
   }
 
-  const tabs = [["estado", "Estado"], ["seguimientos", `Seguimientos (${l.fups_hechos})`], ["calificacion", "Calificación de lead"], ["diagnostico", "Diagnóstico y próximo paso"]] as const
+  const tabs = [["datos", "Datos del lead"], ["estado", "Estado"], ["seguimientos", `Seguimientos (${l.fups_hechos})`], ["calificacion", "Calificación de lead"], ["diagnostico", "Diagnóstico y próximo paso"]] as const
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
@@ -255,7 +257,8 @@ function Ficha({ l, hoy, onCambio, onAlta }: { l: Lead; hoy: string; onCambio: (
       </Campo>
       <Campo label="Resultado de la llamada (de la agenda)">
         <p className="text-sm">{l.agenda ? [l.agenda.estado || "Sin estado", l.agenda.show === true ? "se presentó" : l.agenda.show === false ? "no se presentó" : "sin show cargado", l.agenda.cerro ? "cerró" : "no cerró"].join(" · ") : "Sin agenda vinculada"}</p>
-        <p className="text-[11px] text-muted-foreground">Se cambia desde la ficha del Resumen de ventas.</p>
+        <p className="text-[11px] text-muted-foreground">Se cambia en «Datos del lead» o en la ficha del Resumen de ventas (es el mismo dato).</p>
+        {l.agendas_posteriores?.length ? <p className="mt-1 text-xs text-violet-400">📅 Re-agendó {l.agendas_posteriores.length} vez{l.agendas_posteriores.length === 1 ? "" : "es"}: {l.agendas_posteriores.map(a => dia(a.creada)).join(", ")}</p> : null}
       </Campo>
       <div className="md:col-span-2">
         <p className="mb-1 text-xs font-semibold text-muted-foreground">Pagos registrados</p>
@@ -264,6 +267,16 @@ function Ficha({ l, hoy, onCambio, onAlta }: { l: Lead; hoy: string; onCambio: (
           : <p className="text-sm text-muted-foreground">Sin pagos.</p>}
       </div>
     </div>}
+
+    {tab === "datos" && <DatosLead l={l} onGuardar={async (agenda, espejo) => {
+      if (!l.agenda_id) { setMsg("Este lead no tiene agenda para guardar"); return }
+      setGuardando(true); setMsg(null)
+      try {
+        await pedir("/api/agendas", "PATCH", { id: l.agenda_id, ...agenda })
+        if (seg) await pedir("/api/seguimientos", "PATCH", { id: seg.id, ...espejo })
+        setMsg("Guardado en la agenda: se ve también en Resumen de ventas, Agendas y el resto del CRM"); onCambio()
+      } catch (e) { setMsg((e as Error).message) } finally { setGuardando(false) }
+    }} />}
 
     {tab === "seguimientos" && <Seguimientos l={l} hoy={hoy} onGuardar={guardarSeg} />}
 
@@ -333,6 +346,7 @@ function Seguimientos({ l, hoy, onGuardar }: { l: Lead; hoy: string; onGuardar: 
               {plantillaPorId(h.plantilla) && <span className="rounded bg-emerald-500/15 px-1.5 text-[11px] text-emerald-500">{plantillaPorId(h.plantilla)!.nombre}</span>}
               {h.respondio === true && <span className="text-[11px] font-semibold text-emerald-600">respondió</span>}
               {h.respondio === false && <span className="text-[11px] font-semibold text-red-500">no respondió</span>}
+              {h.agendo && <span className="text-[11px] font-semibold text-violet-400">📅 agendó</span>}
               {!h.hecho && <span className="flex items-center gap-0.5 text-[11px] text-amber-600"><Clock className="h-3 w-3" />preparado</span>}
               {h.nota && <span className="truncate text-xs text-muted-foreground">· {h.nota}</span>}
             </> : <span className="text-xs text-muted-foreground">{n === siguiente ? "Registrar este seguimiento" : "Vacío"}{OBJETIVO_FUP[n] ? ` · objetivo: ${OBJETIVO_FUP[n]}` : ""}</span>}
@@ -352,6 +366,7 @@ function EditorFup({ n, h, hoy, onGuardar }: { n: number; h?: Fup; hoy: string; 
   const [plantilla, setPlantilla] = useState(h?.plantilla || "")
   const [resp, setResp] = useState<string>(h?.respondio === true ? "si" : h?.respondio === false ? "no" : NADA)
   const [nota, setNota] = useState(h?.nota || "")
+  const [agendo, setAgendo] = useState(Boolean(h?.agendo))
   const [mensaje, setMensaje] = useState(h?.mensaje || "")
   return <div className="grid gap-3 border-t p-3 md:grid-cols-2">
     <Campo label="Fecha"><Input type="date" value={fecha} onChange={e => setFecha(e.target.value)} /></Campo>
@@ -371,11 +386,13 @@ function EditorFup({ n, h, hoy, onGuardar }: { n: number; h?: Fup; hoy: string; 
     <Campo label="Efectividad">
       <Select value={resp} onValueChange={setResp}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value={NADA}>Sin dato</SelectItem><SelectItem value="si">Respondió</SelectItem><SelectItem value="no">No respondió</SelectItem></SelectContent></Select>
     </Campo>
+    <label className="flex items-center gap-2 text-sm md:col-span-2"><input type="checkbox" checked={agendo} onChange={e => setAgendo(e.target.checked)} />📅 Con este seguimiento volvió a agendar una llamada
+      <span className="text-[11px] text-muted-foreground">(si agendó por iClosed se detecta solo; marcalo cuando la agendaste vos por WhatsApp)</span></label>
     <div className="md:col-span-2"><Campo label="Nota corta"><Input value={nota} maxLength={500} onChange={e => setNota(e.target.value)} placeholder={OBJETIVO_FUP[n] ? `Objetivo sugerido: ${OBJETIVO_FUP[n]}` : "Qué le mandaste y qué contestó"} /></Campo></div>
     <div className="md:col-span-2"><Campo label="Mensaje enviado o preparado"><Textarea className="min-h-20 text-sm" value={mensaje} maxLength={4000} onChange={e => setMensaje(e.target.value)} /></Campo></div>
     <div className="flex justify-end gap-2 md:col-span-2">
       {h && <Button size="sm" variant="ghost" className="text-red-500" onClick={() => onGuardar({ borrar: true })}>Quitar FUP</Button>}
-      <Button size="sm" onClick={() => onGuardar({ fecha, hecho, tipo: tipo || null, plantilla: plantilla || null, respondio: resp === NADA ? null : resp === "si", nota, mensaje })}>Guardar FUP {n}</Button>
+      <Button size="sm" onClick={() => onGuardar({ fecha, hecho, tipo: tipo || null, plantilla: plantilla || null, respondio: resp === NADA ? null : resp === "si", agendo, nota, mensaje })}>Guardar FUP {n}</Button>
     </div>
   </div>
 }
@@ -405,4 +422,87 @@ function Diagnostico({ l, onGuardar }: { l: Lead; onGuardar: (p: Record<string, 
 function TextoCampo({ label, valor, onGuardar }: { label: string; valor: string; onGuardar: (v: string) => void }) {
   const [v, setV] = useState(valor)
   return <Campo label={label}><Textarea className="min-h-16 text-sm" value={v} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== valor) onGuardar(v) }} /></Campo>
+}
+
+// Datos del lead: se guardan en la agenda (la misma fila que edita el Resumen de ventas) y se copian al seguimiento.
+// mismo criterio que la ficha del Resumen de ventas: la hora se guarda tal cual, sin zona
+const aLocal = (v: string | null | undefined) => v ? String(v).replace(" ", "T").slice(0, 16) : ""
+const RESULTADOS = [["sin", "Sin dato"], ["presento", "Se presentó y no cerró"], ["noshow", "No se presentó"], ["cerro", "Cerró"]] as const
+function DatosLead({ l, onGuardar }: { l: Lead; onGuardar: (agenda: Record<string, unknown>, espejo: Record<string, unknown>) => Promise<void> }) {
+  const a = l.agenda || {}
+  const ini = {
+    nombre: l.nombre || "", telefono: l.telefono || "", email: String(a.email || ""), instagram: (l.instagram || "").replace(/^@/, ""),
+    closer: l.closer || "", setter: l.setter || "", fecha: aLocal(l.fecha_call), fathom: String(a.link_fathom || ""),
+    resultado: a.cerro ? "cerro" : a.show === true ? "presento" : a.show === false ? "noshow" : "sin",
+    problema: String(a.problema_actual || ""), ingresos: String(a.ingresos || ""), inversion: String(a.inversion || ""),
+  }
+  const [f, setF] = useState(ini)
+  const set = (k: keyof typeof ini, v: string) => setF(x => ({ ...x, [k]: v }))
+  const cambio = JSON.stringify(f) !== JSON.stringify(ini)
+  const guardar = () => {
+    const agenda: Record<string, unknown> = {
+      nombre: f.nombre.trim() || l.nombre, telefono: f.telefono.trim() || null, email: f.email.trim() || null, instagram: f.instagram.trim().replace(/^@/, "") || null,
+      closer: f.closer || null, setter: f.setter || null, link_fathom: f.fathom.trim() || null,
+      problema_actual: f.problema.trim() || null, ingresos: f.ingresos.trim() || null, inversion: f.inversion.trim() || null,
+    }
+    if (f.fecha && f.fecha !== ini.fecha) { agenda.fecha_closer = `${f.fecha}:00`; agenda.fecha_agenda = `${f.fecha}:00` }
+    if (f.resultado !== ini.resultado) {
+      if (f.resultado === "cerro") Object.assign(agenda, { show: true, cerro: true })
+      if (f.resultado === "presento") Object.assign(agenda, { show: true, cerro: false })
+      if (f.resultado === "noshow") Object.assign(agenda, { show: false, cerro: false, estado: "No Show" })
+      if (f.resultado === "sin") Object.assign(agenda, { show: null, cerro: false })
+    }
+    const espejo: Record<string, unknown> = { nombre: agenda.nombre, telefono: agenda.telefono, instagram: agenda.instagram, closer: agenda.closer }
+    if (agenda.fecha_closer) espejo.fecha_call = agenda.fecha_closer
+    if (f.resultado !== ini.resultado) espejo.tuvo_call = f.resultado === "sin" ? null : f.resultado !== "noshow"
+    return onGuardar(agenda, espejo)
+  }
+  const lista = (v: string, base: readonly string[]) => [...(v && !base.includes(v) ? [v] : []), ...base]
+  return <div className="space-y-3">
+    {!l.agenda_id && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-500">Este lead no tiene agenda vinculada: los datos no se pueden guardar desde acá.</p>}
+    <div className="grid gap-3 md:grid-cols-2">
+      <Campo label="Nombre"><Input value={f.nombre} onChange={e => set("nombre", e.target.value)} /></Campo>
+      <Campo label="Teléfono"><Input value={f.telefono} onChange={e => set("telefono", e.target.value)} /></Campo>
+      <Campo label="Email"><Input value={f.email} onChange={e => set("email", e.target.value)} /></Campo>
+      <Campo label="Instagram"><Input value={f.instagram} placeholder="usuario" onChange={e => set("instagram", e.target.value)} /></Campo>
+      <Campo label="Closer"><Select value={f.closer || NADA} onValueChange={v => set("closer", v === NADA ? "" : v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value={NADA}>Sin closer</SelectItem>{lista(f.closer, CLOSERS_ACTIVOS).map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></Campo>
+      <Campo label="Setter"><Select value={f.setter || NADA} onValueChange={v => set("setter", v === NADA ? "" : v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value={NADA}>Sin setter</SelectItem>{lista(f.setter, SETTERS_TODOS).map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></Campo>
+      <Campo label="Fecha y hora de la llamada"><Input type="datetime-local" value={f.fecha} onChange={e => set("fecha", e.target.value)} /></Campo>
+      <Campo label="Resultado de la llamada"><Select value={f.resultado} onValueChange={v => set("resultado", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{RESULTADOS.map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent></Select></Campo>
+      <div className="md:col-span-2"><Campo label="Link de Fathom"><Input value={f.fathom} onChange={e => set("fathom", e.target.value)} /></Campo></div>
+      <Campo label="Cuánto genera por mes"><Input value={f.ingresos} onChange={e => set("ingresos", e.target.value)} /></Campo>
+      <Campo label="Inversión declarada"><Input value={f.inversion} onChange={e => set("inversion", e.target.value)} /></Campo>
+      <div className="md:col-span-2"><Campo label="Problema actual"><Textarea className="min-h-16 text-sm" value={f.problema} onChange={e => set("problema", e.target.value)} /></Campo></div>
+    </div>
+    <p className="text-[11px] text-muted-foreground">Se guarda en la agenda del lead: el cambio aparece en Resumen de ventas, Agendas y Métricas. Para estados más finos (reprogramó, canceló en precall, fee) usá la ficha del Resumen de ventas.</p>
+    <div className="flex justify-end gap-2">
+      {cambio && <Button variant="ghost" size="sm" onClick={() => setF(ini)}>Deshacer</Button>}
+      <Button size="sm" disabled={!cambio || !l.agenda_id} onClick={guardar}>Guardar cambios</Button>
+    </div>
+  </div>
+}
+
+// Ficha de seguimiento abierta desde otro apartado (p. ej. Resumen de ventas) a partir del id de la agenda.
+export function FichaSeguimientoDialog({ agendaId, onCerrar }: { agendaId: string | number | null; onCerrar: () => void }) {
+  const { data, mutate, isLoading } = useSWR<Resp>(agendaId ? "/api/seguimientos/fichas?closer=todos" : null, fetcher)
+  usePlantillas()
+  const [key, setKey] = useState<string | null>(null)
+  const l = (data?.leads || []).find(x => key ? x.key === key : String(x.agenda_id) === String(agendaId)) || null
+  return <Dialog open={!!agendaId} onOpenChange={o => { if (!o) { setKey(null); onCerrar() } }}>
+    <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogTitle className="sr-only">Ficha de seguimiento</DialogTitle>
+      {isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Cargando la ficha…</p>}
+      {data && !l && <p className="text-sm text-muted-foreground">Este lead no está en Seguimientos (no tuvo la call todavía o ya compró completo).</p>}
+      {l && data && <Ficha key={l.key} l={l} hoy={data.hoy} onCambio={() => mutate()} onAlta={setKey} />}
+    </DialogContent>
+  </Dialog>
+}
+
+export function FichaPorKey({ lead, hoy, onCerrar, onCambio, onAlta }: { lead: Lead | null; hoy: string; onCerrar: () => void; onCambio: () => void; onAlta: (k: string) => void }) {
+  return <Dialog open={!!lead} onOpenChange={o => { if (!o) onCerrar() }}>
+    <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogTitle className="sr-only">Ficha del lead</DialogTitle>
+      {lead && <Ficha key={lead.key} l={lead} hoy={hoy} onCambio={onCambio} onAlta={onAlta} />}
+    </DialogContent>
+  </Dialog>
 }

@@ -7,6 +7,7 @@
 // FUP del período = entradas `fups` marcadas como hechas con fecha en el período.
 // Cierre por seguimiento = pago cargado DESPUÉS del día de la call (lo pagado en la llamada no cuenta).
 
+import useSWR from "swr"
 import { useMemo, useState } from "react"
 import { Check, Copy, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -15,8 +16,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import type { LeadSeguimiento as Lead } from "@/components/ventas/seguimientos-fichas"
-import { todasPlantillas, TIPOS_FUP } from "@/lib/seguimientos-plantillas"
-import { SIN, statsPlantillas } from "@/components/ventas/seguimientos-tipos"
+import { todasPlantillas, TIPOS_FUP, plantillaPorId } from "@/lib/seguimientos-plantillas"
+import { reagendasDe, type Reagenda } from "@/lib/seguimientos-reagendas"
+import { ComparativaTipos, SIN, statsPlantillas } from "@/components/ventas/seguimientos-tipos"
+import { FichaPorKey } from "@/components/ventas/seguimientos-fichas"
 
 export type Periodo = "dia" | "semana" | "mes"
 type Rango = { desde: string; hasta: string; label: string }
@@ -24,9 +27,9 @@ const TIPOS: string[] = [...TIPOS_FUP, "Sin tipo"]
 // Una línea por seguimiento del catálogo usado en el período: enviados · respondieron · compras.
 function lineasPlantillas(leads: Lead[], r: { desde: string; hasta: string }) {
   const st = statsPlantillas(leads, r)
-  const usados = [...todasPlantillas().map(p => ({ n: p.nombre, s: st[p.id] })), { n: "Sin elegir", s: st[SIN] }].filter(x => x.s?.enviados || x.s?.compras)
+  const usados = [...todasPlantillas().map(p => ({ n: p.nombre, s: st[p.id] })), { n: "Sin elegir", s: st[SIN] }].filter(x => x.s?.enviados || x.s?.compras || x.s?.agendas)
   if (!usados.length) return ["• Ningún seguimiento del catálogo cargado en el período"]
-  return usados.map(({ n, s }) => `• ${n}: ${s.enviados} enviados · respondieron ${s.resp}${s.resp + s.noResp ? ` (${Math.round((s.resp / (s.resp + s.noResp)) * 100)} %)` : ""} · compras ${s.compras}${s.cash ? ` (${usd(s.cash)})` : ""}`)
+  return usados.map(({ n, s }) => `• ${n}: ${s.enviados} enviados · respondieron ${s.resp}${s.resp + s.noResp ? ` (${Math.round((s.resp / (s.resp + s.noResp)) * 100)} %)` : ""} · agendas ${s.agendas} · compras ${s.compras}${s.cash ? ` (${usd(s.cash)})` : ""}`)
 }
 const MACROS = ["DUEÑO DE NEGOCIO", "EMPLEADO", "ESTUDIANTE", "SIN CLASIFICAR"]
 
@@ -58,7 +61,9 @@ function metricas(leads: Lead[], r: Rango) {
   const respLeads = new Map<string, Lead>(), noRespLeads = new Map<string, Lead>()
   const tipos: Record<string, Grupo> = {}, arq: Record<string, Grupo> = {}
   const cierres: Cierre[] = []
+  const reagendas: { lead: Lead; r: Reagenda }[] = []
   for (const l of leads) {
+    for (const r of reagendasDe(l.seguimiento?.fups, l.agendas_posteriores)) if (en(r.fecha)) reagendas.push({ lead: l, r })
     const ga = (arq[l.arquetipo || "SIN CLASIFICAR"] ||= grupo())
     const f = (l.seguimiento?.fups || {}) as Record<string, any>
     for (const [k, e] of Object.entries(f)) {
@@ -80,7 +85,8 @@ function metricas(leads: Lead[], r: Rango) {
   }
   const cash = cierres.reduce((s, c) => s + c.monto, 0)
   const leadsCierre = new Map(cierres.map(c => [c.lead.key, c.lead]))
-  return { total, fups: total.fups, resp: total.resp, noResp: total.noResp, contactados: total.leads.size, respLeads, noRespLeads, tipos, arq, cierres, cash, leadsCierre,
+  const leadsReagenda = new Map(reagendas.map(x => [x.lead.key, x.lead]))
+  return { reagendas, leadsReagenda, total, fups: total.fups, resp: total.resp, noResp: total.noResp, contactados: total.leads.size, respLeads, noRespLeads, tipos, arq, cierres, cash, leadsCierre,
     fees: cierres.filter(c => /fee/i.test(c.tipo)).length, cuotas: cierres.filter(c => /^cuota/i.test(c.tipo)).length }
 }
 type M = ReturnType<typeof metricas>
@@ -106,6 +112,8 @@ export function textoSeguimientos(leads: Lead[], hoy: string, periodo: Periodo, 
     `• Por tipo: ${TIPOS.filter(t => m.tipos[t]).map(t => `${t} ${m.tipos[t].fups}`).join(" · ") || "—"}`,
     "",
     "*RESULTADOS POR SEGUIMIENTO*",
+    `• Re-agendas por seguimiento: ${m.reagendas.length} (anterior ${ma.reagendas.length})`,
+    ...m.reagendas.map(x => `   📅 ${x.lead.nombre}${x.lead.closer ? ` · ${x.lead.closer}` : ""} · FUP ${x.r.fup}${x.r.plantilla ? ` · ${plantillaPorId(x.r.plantilla)?.nombre || x.r.plantilla}` : x.r.tipo ? ` · ${x.r.tipo}` : ""}`),
     `• Pagos después de la call: ${m.cierres.length} (${m.leadsCierre.size} lead${m.leadsCierre.size === 1 ? "" : "s"})`,
     `• Cash por seguimiento: ${usd(m.cash)} (anterior ${usd(ma.cash)})`,
     `• Fees: ${m.fees} · Cuotas: ${m.cuotas}`,
@@ -127,9 +135,9 @@ export type { M }
 // ───────────────────────── Panel de arriba ─────────────────────────
 type Detalle = { titulo: string; formula: string; leads: Lead[]; extra?: (l: Lead) => string }
 
-export function PanelSeguimientos({ leads, hoy, periodo, setPeriodo, fecha, setFecha, closer, setCloser, closers, soloPropios, onAbrir }: {
+export function PanelSeguimientos({ leads, hoy, periodo, setPeriodo, fecha, setFecha, closer, setCloser, closers, soloPropios, onAbrir, sinFiltros }: {
   leads: Lead[]; hoy: string; periodo: Periodo; setPeriodo: (p: Periodo) => void; fecha: string; setFecha: (f: string) => void
-  closer: string; setCloser: (c: string) => void; closers: string[]; soloPropios: boolean; onAbrir: (key: string) => void
+  closer: string; setCloser: (c: string) => void; closers: string[]; soloPropios: boolean; onAbrir: (key: string) => void; sinFiltros?: boolean
 }) {
   const [copiado, setCopiado] = useState(false)
   const [det, setDet] = useState<Detalle | null>(null)
@@ -145,6 +153,7 @@ export function PanelSeguimientos({ leads, hoy, periodo, setPeriodo, fecha, setF
     { t: "FUP hechos", v: String(m.fups), sub: `${flecha(m.fups, ma.fups)} vs anterior (${ma.fups})`, color: "text-white", d: { titulo: "FUP hechos", formula: "Seguimientos marcados como hechos con fecha dentro del período. Lista: los leads que recibieron al menos uno.", leads: [...m.total.leads.values()], extra: fupsDe } },
     { t: "Leads contactados", v: String(m.contactados), sub: `${m.contactados ? (m.fups / m.contactados).toFixed(1) : "0"} FUP por lead`, color: "text-white", d: { titulo: "Leads contactados", formula: "Leads distintos con al menos un FUP hecho en el período.", leads: [...m.total.leads.values()], extra: fupsDe } },
     { t: "Tasa de respuesta", v: pct(m.resp, m.resp + m.noResp), sub: `${m.resp} respondieron · ${m.noResp} no`, color: "text-blue-400", d: { titulo: "Respondieron", formula: "FUP con «respondió» ÷ FUP con efectividad cargada (respondió + no respondió). Lista: leads que respondieron algún FUP del período.", leads: [...m.respLeads.values()], extra: fupsDe } },
+    { t: "Re-agendas", v: String(m.reagendas.length), sub: `${flecha(m.reagendas.length, ma.reagendas.length)} vs anterior (${ma.reagendas.length})`, color: "text-violet-400", d: { titulo: "Re-agendas por seguimiento", formula: "Leads que volvieron a agendar en el período: agenda nueva de la misma persona creada después de su call, o «agendó» marcado en el FUP. Se le atribuye al último seguimiento hecho antes.", leads: [...m.leadsReagenda.values()], extra: l => m.reagendas.filter(x => x.lead.key === l.key).map(x => `FUP ${x.r.fup}${x.r.plantilla ? ` · ${plantillaPorId(x.r.plantilla)?.nombre || ""}` : ""}`).join(" + ") } },
     { t: "Cierres por seguimiento", v: String(m.leadsCierre.size), sub: `${m.cierres.length} pagos · ${m.fees} fee · ${m.cuotas} cuota`, color: "text-emerald-400", d: { titulo: "Cierres por seguimiento", formula: "Leads con un pago cargado en el período y DESPUÉS del día de su llamada (lo pagado en la llamada no cuenta).", leads: [...m.leadsCierre.values()], extra: cierreDe } },
     { t: "Cash por seguimiento", v: `$${m.cash.toLocaleString("es-AR")}`, sub: `anterior $${ma.cash.toLocaleString("es-AR")}`, color: "text-emerald-400", d: { titulo: "Cash por seguimiento", formula: "Suma de los pagos posteriores a la llamada, cargados en el período.", leads: [...m.leadsCierre.values()], extra: cierreDe } },
     { t: "Vencidos / para hoy", v: `${c.vencidos.length} / ${c.paraHoy.length}`, sub: `${c.activos.length} leads activos`, color: c.vencidos.length ? "text-red-400" : "text-white", d: { titulo: "Vencidos y para hoy", formula: "Seguimientos activos con próximo contacto anterior a hoy (vencidos) o igual a hoy. No depende del período.", leads: [...c.vencidos, ...c.paraHoy], extra: l => `próximo ${l.seguimiento?.proximo_fup}${l.seguimiento?.proximo_fup === hoy ? " (hoy)" : " (vencido)"}` } },
@@ -152,7 +161,7 @@ export function PanelSeguimientos({ leads, hoy, periodo, setPeriodo, fecha, setF
   const maxTipo = Math.max(1, ...TIPOS.map(t => m.tipos[t]?.fups || 0))
 
   return <div className="space-y-5">
-    <Card className="border-white/10 bg-zinc-900/50 p-4">
+    {!sinFiltros && <Card className="border-white/10 bg-zinc-900/50 p-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
         <div>
           <label className="text-xs font-medium text-zinc-400">Período</label>
@@ -176,14 +185,14 @@ export function PanelSeguimientos({ leads, hoy, periodo, setPeriodo, fecha, setF
           </Button>
         </div>
       </div>
-    </Card>
+    </Card>}
 
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider">Métricas de seguimiento · {r.label}</span>
         <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] text-emerald-300">💡 Pulsá «Ver información» para ver la fórmula y los leads reales</span>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-7">
         {tarjetas.map(x => <Card key={x.t} className="flex flex-col justify-between border-white/10 bg-zinc-900/40 p-3">
           <div><p className="text-xs font-semibold">{x.t}</p><p className={cn("mt-1 text-2xl font-bold tabular-nums", x.color)}>{x.v}</p><p className="text-[11px] text-muted-foreground">{x.sub}</p></div>
           <VerInfo onClick={() => setDet(x.d)} />
@@ -282,5 +291,28 @@ export function ResumenSeguimientos({ leads, hoy, periodo, fecha, closer }: { le
       </div>
       <p className="mt-2 text-[10px] text-muted-foreground">Cierre por seguimiento = pago cargado después del día de la call. Resp. = respondió sobre los FUP con efectividad cargada.</p>
     </Card>
+  </div>
+}
+
+// ───────── Bloque de seguimientos dentro del Resumen de ventas (mismos filtros que el Resumen) ─────────
+const fetcherF = (url: string) => fetch(url, { cache: "no-store" }).then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error || "Error"); return b })
+export function BloqueSeguimientosResumen({ periodo, fecha, closer }: { periodo: Periodo; fecha: string; closer: string }) {
+  const { data, error, mutate, isLoading } = useSWR<{ leads: Lead[]; hoy: string; closers: string[]; yo: { soloPropios: boolean } }>(`/api/seguimientos/fichas?closer=${encodeURIComponent(closer || "todos")}`, fetcherF)
+  const [sel, setSel] = useState<string | null>(null)
+  const r = rango(periodo, fecha)
+  const actual = (data?.leads || []).find(l => l.key === sel) || null
+  return <div className="space-y-4">
+    <div className="flex items-center justify-between border-t border-white/10 pt-4">
+      <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-400">📲 Seguimientos · {r.label}</h3>
+      <a href="/seguimientos" className="text-xs text-emerald-400 hover:underline">Ir a Seguimientos →</a>
+    </div>
+    {isLoading && <p className="text-xs text-muted-foreground">Cargando seguimientos…</p>}
+    {error && <p className="text-xs text-red-400">No se pudieron cargar los seguimientos.</p>}
+    {data && <>
+      <PanelSeguimientos sinFiltros leads={data.leads} hoy={data.hoy} periodo={periodo} setPeriodo={() => {}} fecha={fecha} setFecha={() => {}}
+        closer={closer} setCloser={() => {}} closers={data.closers} soloPropios={data.yo.soloPropios} onAbrir={setSel} />
+      <ComparativaTipos leads={data.leads} rango={r} etiqueta={r.label} onAbrir={setSel} />
+    </>}
+    <FichaPorKey lead={actual} hoy={data?.hoy || ""} onCerrar={() => setSel(null)} onCambio={() => mutate()} onAlta={setSel} />
   </div>
 }

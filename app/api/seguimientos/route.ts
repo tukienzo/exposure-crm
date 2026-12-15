@@ -153,7 +153,7 @@ export async function PATCH(request: Request) {
   try {
     const ctx = await contexto()
     if (!ctx) return NextResponse.json({ error: "No autenticado" }, { status: 401 })
-    const { id, fup, hecho, nota, mensaje, link, adjuntos, fecha, borrar, tipo, respondio, ficha, plantilla, ...resto } = await request.json()
+    const { id, fup, hecho, nota, mensaje, link, adjuntos, fecha, borrar, tipo, respondio, agendo, ficha, plantilla, ...resto } = await request.json()
     if (!id) return NextResponse.json({ error: "ID requerido" }, { status: 400 })
     const { data: fila, error: e0 } = await db().from("seguimientos").select("id,closer,fups,proximo_fup").eq("id", id).maybeSingle()
     if (e0) return NextResponse.json({ error: e0.message }, { status: 500 })
@@ -175,7 +175,7 @@ export async function PATCH(request: Request) {
       if (plantilla) await cargarPlantillasPropias().catch(() => null)
       const n = Number(fup)
       if (!Number.isInteger(n) || n < 1 || n > 15) return NextResponse.json({ error: "FUP inválido (1 a 15)" }, { status: 400 })
-      type Entrada = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; link?: string; adjuntos?: { url: string; nombre: string; tipo: string }[]; tipo?: string; respondio?: boolean | null; plantilla?: string }
+      type Entrada = { hecho: boolean; fecha: string; por?: string; nota?: string; mensaje?: string; link?: string; adjuntos?: { url: string; nombre: string; tipo: string }[]; tipo?: string; respondio?: boolean | null; plantilla?: string; agendo?: boolean }
       const fups = { ...((fila.fups as Record<string, Entrada>) || {}) }
       const k = String(n)
       const previo = fups[k] || null
@@ -193,9 +193,11 @@ export async function PATCH(request: Request) {
           adjuntos: adjuntos !== undefined ? limpiarAdjuntos(adjuntos) : previo?.adjuntos,
           tipo: tipo !== undefined ? (TIPOS_FUP.includes(String(tipo)) ? String(tipo) : undefined) : previo?.tipo,
           respondio: respondio !== undefined ? (respondio === null || respondio === "" ? null : Boolean(respondio)) : previo?.respondio,
+          agendo: agendo !== undefined ? agendo === true : previo?.agendo,
           plantilla: plantilla !== undefined ? (plantillaPorId(plantilla)?.id || undefined) : previo?.plantilla,
         }
         if (entrada.plantilla && !entrada.tipo) entrada.tipo = plantillaPorId(entrada.plantilla)?.tipo
+        if (!entrada.agendo) delete entrada.agendo
         if (!entrada.plantilla) delete entrada.plantilla
         if (!entrada.tipo) delete entrada.tipo
         if (entrada.respondio === undefined || entrada.respondio === null) delete entrada.respondio
