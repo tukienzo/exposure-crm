@@ -94,6 +94,7 @@ export const PROGRAMAS: ProgramaDef[] = [
     duracionMeses: 3,
     operaciones: [
       { label: "Exposure Standard | $400 PIF - 3 meses", total: 400, meses: 3 },
+      { label: "Exposure Standard | 2 x $250 - 3 meses", total: 500, meses: 3 },
     ],
   },
   {
