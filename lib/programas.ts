@@ -8,7 +8,8 @@
 // Exposure Agencia de IA (24/10/2026, pedido de Alex): es el nuevo nombre de IA Partner. Se suma como programa
 // aparte para no tocar las ventas ya cargadas como IA PARTNER. Las etiquetas llevan el total con "$" para que
 // contractValueFromOperation (lib/revenue.ts) lea exactamente $1500 o $2000.
-export type ProgramaId = "ia_partner" | "agencia_ia" | "agency" | "agency_pro" | "content" | "circulo"
+// Exposure Standard (17/12/2026, pedido de Nahuel): USD 400, 3 meses.
+export type ProgramaId = "standard" | "ia_partner" | "agencia_ia" | "agency" | "agency_pro" | "content" | "circulo"
 
 export type OperacionCatalogo = { label: string; total: number; meses?: number }
 
@@ -87,6 +88,15 @@ export const PROGRAMAS: ProgramaDef[] = [
     ],
   },
   {
+    id: "standard",
+    nombreCompleto: "Exposure Standard",
+    nombreCorto: "Standard",
+    duracionMeses: 3,
+    operaciones: [
+      { label: "Exposure Standard | $400 PIF - 3 meses", total: 400, meses: 3 },
+    ],
+  },
+  {
     id: "circulo",
     nombreCompleto: "Círculo Privado",
     nombreCorto: "Círculo",
@@ -135,6 +145,7 @@ function normalizar(s: string): string {
 export function programaPorTexto(operacionLabel: string | null | undefined): ProgramaDef | undefined {
   const s = normalizar(operacionLabel || "")
   if (!s) return undefined
+  if (s.includes("standard")) return buscarPrograma("standard")
   if (s.includes("agencia de ia")) return buscarPrograma("agencia_ia")
   if (s.includes("partner")) return buscarPrograma("ia_partner")
   if (s.includes("circulo")) return buscarPrograma("circulo")

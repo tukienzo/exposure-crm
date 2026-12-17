@@ -105,8 +105,9 @@ function getEtapa(c: Cliente): Etapa {
   return "entrega_activa"
 }
 
-function programa(c: Cliente): "Agencia de IA" | "IA Partner" | "Agency Pro" | "Agency" | "Content" | "Círculo" | "Sin definir" {
+function programa(c: Cliente): "Exposure Standard" | "Agencia de IA" | "IA Partner" | "Agency Pro" | "Agency" | "Content" | "Círculo" | "Sin definir" {
   const value = norm(c.operacion_original || "")
+  if (value.includes("standard")) return "Exposure Standard"
   if (value.includes("agencia de ia")) return "Agencia de IA"
   if (value.includes("partner")) return "IA Partner"
   if (value.includes("circulo")) return "Círculo"
