@@ -21,6 +21,7 @@ import {
   UsersRound, Volume2, WalletCards, ShieldCheck, MessageSquareQuote,
   Wallet, Target, Kanban, CalendarRange, Compass, Coins, Mic, Layers, NotebookPen, MessageCircle, Youtube,
   Filter, Building2,
+  Magnet,
 } from "lucide-react"
 
 export type GroupName = "General" | "Panel del negocio" | "Ventas" | "Producto" | "Marketing" | "Operaciones" | "Sistema IA · maqueta"
@@ -88,6 +89,7 @@ export const modules: NavItem[] = [
   { label: "Formatos", href: "/contenido/formatos", icon: Clapperboard, match: ["/contenido/formatos"], ramp: ramps.contenido, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT", "Editor"] },
   { label: "Ángulos", href: "/contenido/angulos", icon: Radar, match: ["/contenido/angulos"], ramp: ramps.contenido, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT"] },
   { label: "Tipos de agenda", href: "/contenido/tipos-agenda", icon: Users, match: ["/contenido/tipos-agenda"], ramp: ramps.contenido, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT"] },
+  { label: "Administrador de Lead Magnets", href: "/contenido/lead-magnets", icon: Magnet, match: ["/contenido/lead-magnets"], ramp: ramps.contenido, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT"] },
   { label: "YouTube", href: "/youtube", icon: Youtube, match: ["/youtube"], ramp: ramps.contenido, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT", "Editor"] },
   { label: "Radar", href: "/radar", icon: Telescope, match: ["/radar"], ramp: ramps.contenido, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT", "Editor"] },
   { label: "Testimonios", href: "/testimonios", icon: MessageSquareQuote, match: ["/testimonios"], ramp: ramps.testimonios, group: "Marketing", roles: ["CEO", "Sales Manager", "Manager MKT", "CSM", "Editor"] },

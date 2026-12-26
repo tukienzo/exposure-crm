@@ -50,6 +50,7 @@ const pageRules: Array<[string, CRMRole[]]> = [
   ["/contenido/formatos", [...OPERATIONS, "Editor"]],   // el editor entra al catalogo de referencias; la pestana de rendimiento no se le muestra
   ["/contenido/angulos", OPERATIONS],      // medidor de ángulos de comunicación (etiquetas de ManyChat)
   ["/contenido/tipos-agenda", OPERATIONS], // tipo de lead que trae cada pieza (resúmenes del setter)
+  ["/contenido/lead-magnets", OPERATIONS], // registros de los recursos gratis y confirmación de correo
   ["/setting-resumen", SALES_OPERATIONS],  // generador de resúmenes del setter
   ["/whatsapp", OPERATIONS],               // grupos de WhatsApp del equipo
   ["/precalls", OPERATIONS],               // chats de precall por lead + resúmenes (09/11/2026)
@@ -97,6 +98,7 @@ const apiRules: Array<[string, CRMRole[]]> = [
   ["/api/banco-formatos", [...OPERATIONS, "Editor"]],  // catálogo de formatos (escritura solo CEO, se valida en la ruta)
   ["/api/angulos-manychat", OPERATIONS],
   ["/api/tipos-agenda", OPERATIONS],
+  ["/api/lead-magnets", OPERATIONS],
   ["/api/ciudad", OPERATIONS],
   ["/api/setting-resumen", SALES_OPERATIONS],
   ["/api/ventas/resumen", SALES_OPERATIONS],

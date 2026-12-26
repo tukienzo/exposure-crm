@@ -31,6 +31,7 @@ export const PANTALLAS_CRM: PantallaCrm[] = [
   { ruta: "/contenido-angulos", nombre: "Contenido", para: "piezas de contenido y su ángulo" },
   { ruta: "/contenido/angulos", nombre: "Banco de ángulos", para: "ángulos vigentes por etapa de consciencia" },
   { ruta: "/contenido/tipos-agenda", nombre: "Tipos de agenda", para: "qué pieza y ángulo trajo cada agenda" },
+  { ruta: "/contenido/lead-magnets", nombre: "Administrador de Lead Magnets", para: "registros de los recursos gratis y quién confirmó el correo" },
   { ruta: "/radar", nombre: "Radar", para: "cuentas de Instagram seguidas: piezas, historias, comentarios" },
   { ruta: "/ciudad", nombre: "Ciudad", para: "el negocio en 3D, del contenido al cliente" },
   { ruta: "/gastos", nombre: "Gastos", para: "gastos del mes" },
