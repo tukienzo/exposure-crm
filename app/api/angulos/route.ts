@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic"
 //   GET                                  → ángulos + dolores + cuántas piezas usa cada uno
 //   POST   { titulo, dolor, notas }      → agrega uno nuevo con el número siguiente
 //   PATCH  { id, titulo?, dolor?, ... }  → edita uno
-//   DELETE { id }                        → borra solo si no lo usa ninguna pieza; si se usa, se desactiva
+//   DELETE { id }                        → lo elimina. Si tiene piezas queda la fila con eliminado_at: no se ve en
+//                                          ningún lado, pero el histórico conserva su categoría y su número
 
 const texto = (v: unknown, max: number) => { const t = String(v ?? "").replace(/\s+/g, " ").trim(); return t ? t.slice(0, max) : "" }
 
@@ -32,12 +33,14 @@ async function usosPorNumero(sb: ReturnType<typeof createSupabaseAdmin>) {
 export async function GET() {
   try {
     const sb = createSupabaseAdmin()
-    const { data, error } = await sb.from("crm_angulos").select("id,numero,titulo,dolor,activo,notas,updated_at").order("numero")
+    const { data, error } = await sb.from("crm_angulos").select("id,numero,titulo,dolor,activo,notas,updated_at,eliminado_at").order("numero")
     if (error) throw new Error(error.message)
     const usos = await usosPorNumero(sb)
-    const angulos = (data || []).map((a) => ({ ...a, etiqueta: `${a.numero} · ${a.titulo}`, usos: usos.get(a.numero) || 0 }))
+    // Los eliminados van aparte: solo sirven para saber la categoría (el color) de las piezas viejas.
+    const eliminados = (data || []).filter((a) => a.eliminado_at).map((a) => ({ numero: a.numero, dolor: a.dolor }))
+    const angulos = (data || []).filter((a) => !a.eliminado_at).map(({ eliminado_at: _, ...a }) => ({ ...a, etiqueta: `${a.numero} · ${a.titulo}`, usos: usos.get(a.numero) || 0 }))
     const dolores = [...new Set([...DOLORES_SEED, ...angulos.map((a) => a.dolor)])].sort((a, b) => a.localeCompare(b, "es"))
-    return NextResponse.json({ angulos, dolores })
+    return NextResponse.json({ angulos, dolores, eliminados })
   } catch (e) {
     // Sin base, el banco original: la pantalla sigue mostrando algo en vez de romperse.
     return NextResponse.json({ angulos: ANGULOS_SEED.map((a) => ({ ...a, id: String(a.numero), activo: true, notas: null, etiqueta: `${a.numero} · ${a.titulo}`, usos: 0 })), dolores: [...DOLORES_SEED], degradado: String((e as Error).message) })
@@ -93,10 +96,10 @@ export async function DELETE(request: Request) {
     if (!angulo) return NextResponse.json({ error: "Ese ángulo ya no existe" }, { status: 404 })
     const usos = (await usosPorNumero(sb)).get(angulo.numero) || 0
     if (usos > 0) {
-      // Borrarlo dejaría huérfanas las piezas que lo usan y rompería las métricas por ángulo.
-      const { error } = await sb.from("crm_angulos").update({ activo: false }).eq("id", id)
+      // La fila queda (marcada) para que las piezas viejas no pierdan la categoría ni se reuse el número.
+      const { error } = await sb.from("crm_angulos").update({ activo: false, eliminado_at: new Date().toISOString() }).eq("id", id)
       if (error) throw new Error(error.message)
-      return NextResponse.json({ ok: true, desactivado: true, usos, mensaje: `Lo usan ${usos} piezas, así que se desactivó en vez de borrarse: el histórico queda intacto y no se ofrece para contenido nuevo.` })
+      return NextResponse.json({ ok: true, borrado: true, usos })
     }
     const { error } = await sb.from("crm_angulos").delete().eq("id", id)
     if (error) throw new Error(error.message)

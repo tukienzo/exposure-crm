@@ -15,7 +15,7 @@ const RESPALDO: AnguloBanco[] = ANGULOS_SEED.map((a) => ({
 const fetcher = (url: string) => fetch(url).then(async (r) => {
   const b = await r.json()
   if (!r.ok) throw new Error(b.error || "No se pudo cargar el banco de ángulos")
-  return b as { angulos: AnguloBanco[]; dolores: string[] }
+  return b as { angulos: AnguloBanco[]; dolores: string[]; eliminados?: { numero: number; dolor: string }[] }
 })
 
 // Número de la etiqueta "12 · título", para poder resolver la categoría aunque el título
@@ -36,7 +36,9 @@ export function useAngulos() {
     const exacta = angulos.find((a) => a.etiqueta === texto)
     if (exacta) return exacta.dolor
     const numero = numeroDe(texto)
-    return (numero !== null && angulos.find((a) => a.numero === numero)?.dolor) || null
+    if (numero === null) return null
+    // Una pieza vieja puede tener un ángulo que ya se eliminó del banco: conserva su categoría.
+    return (angulos.find((a) => a.numero === numero) || data?.eliminados?.find((a) => a.numero === numero))?.dolor || null
   }
   return {
     categoriaDe,

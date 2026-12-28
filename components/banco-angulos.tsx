@@ -38,7 +38,7 @@ export function BancoAngulos() {
       const j = await r.json()
       if (!r.ok) throw new Error(j.error || "No se pudo guardar")
       await recargar()
-      return j as { mensaje?: string; desactivado?: boolean }
+      return j as { ok?: boolean }
     } catch (e) {
       setAviso({ ok: false, texto: (e as Error).message })
       return null
@@ -62,10 +62,10 @@ export function BancoAngulos() {
   }
 
   async function borrar(a: AnguloBanco) {
-    if (a.usos > 0 && !window.confirm(`El ángulo ${a.numero} lo usan ${a.usos} piezas de contenido.\n\nNo se puede borrar sin romper el histórico, así que se va a desactivar: deja de ofrecerse para contenido nuevo y las métricas viejas quedan intactas.\n\n¿Lo desactivo?`)) return
-    if (a.usos === 0 && !window.confirm(`¿Borrar el ángulo ${a.numero}? No lo usa ninguna pieza.`)) return
+    const detalle = a.usos === 0 ? "No lo usa ninguna pieza." : a.usos === 1 ? "Lo usa 1 pieza, que conserva el nombre y las métricas." : `Lo usan ${a.usos} piezas, que conservan el nombre y las métricas.`
+    if (!window.confirm(`¿Eliminar el ángulo ${a.numero} · ${a.titulo}?\n\n${detalle}\n\nDeja de aparecer en el banco y en los desplegables. Si querés poder volver a activarlo, usá el ojo en vez de eliminarlo.`)) return
     const r = await llamar("DELETE", { id: a.id }, a.id)
-    if (r) setAviso({ ok: true, texto: r.mensaje || `Ángulo ${a.numero} borrado.` })
+    if (r) setAviso({ ok: true, texto: `Ángulo ${a.numero} eliminado.` })
   }
 
   return (
@@ -190,7 +190,7 @@ export function BancoAngulos() {
                     <Button size="sm" variant="ghost" onClick={() => llamar("PATCH", { id: a.id, activo: !a.activo }, a.id)} disabled={ocupado !== null} title={a.activo ? "Dejar de ofrecerlo para contenido nuevo" : "Volver a ofrecerlo"}>
                       {a.activo ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </Button>
-                    <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300" onClick={() => borrar(a)} disabled={ocupado !== null}>
+                    <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300" onClick={() => borrar(a)} disabled={ocupado !== null} title="Eliminar del banco">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -202,8 +202,8 @@ export function BancoAngulos() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Un ángulo que ya se usó no se borra: se desactiva. Así las piezas viejas y las métricas por ángulo siguen enteras,
-        y deja de aparecer para contenido nuevo.
+        El ojo lo saca de los desplegables y lo podés reactivar cuando quieras. El tacho lo elimina del banco.
+        En los dos casos las piezas viejas conservan su ángulo y sus métricas.
       </p>
     </div>
   )
