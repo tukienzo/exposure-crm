@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { NextResponse } from "next/server"
 import { avisarMovimientoPieza } from "@/lib/push"
-import { canonicalSalesAngle, SALES_ANGLES } from "@/lib/sales-angles"
+import { etiquetaAngulo, SALES_ANGLES } from "@/lib/sales-angles"
 import { nextVolumeAngle } from "@/lib/content-volume-angle"
 
 // Espacio operativo semanal de Contenido (el equipo). Vive dentro de
@@ -173,7 +173,7 @@ export async function POST(request: Request) {
     }
     const isVolume = /VOLUMEN/i.test(format)
     const hasNoAngle = /(?:^|\b)CLIP(?:\b|\s*·)|TESTIMONIO/i.test(format)
-    let angle = body.angle ? canonicalSalesAngle(body.angle) : null
+    let angle = etiquetaAngulo(body.angle)
     let volumeAssignment: ReturnType<typeof nextVolumeAngle> | null = null
     if (isVolume && !angle) {
       const plannedAt = String(body.planned_at || "").slice(0, 10)
@@ -267,7 +267,7 @@ export async function PATCH(request: Request) {
     for (const field of EDITABLE_FIELDS) {
       if (field in body) {
         updates[field] = field === "angle" && body[field]
-          ? (canonicalSalesAngle(body[field]) === "Sin ángulo" ? null : canonicalSalesAngle(body[field]))
+          ? etiquetaAngulo(body[field])
           : (body[field] === "" ? null : body[field])
       }
     }

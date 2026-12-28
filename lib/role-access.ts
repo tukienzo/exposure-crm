@@ -185,6 +185,8 @@ export function canAccessApi(pathname: string, role: string | null | undefined, 
     if (pathname === "/api/pagos") return ["CEO", "Sales Manager", "Manager MKT", "Contaduria", "Setter", "Closer"].includes(role || "")
     return role === "CEO"
   }
+  // Unir ángulos saca del banco a los que se unen: mismo permiso que eliminar.
+  if (method.toUpperCase() === "PUT" && pathname === "/api/angulos") return role === "CEO"
   return allowed(pathname, role, apiRules)
 }
 

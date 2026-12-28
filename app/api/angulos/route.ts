@@ -9,10 +9,19 @@ export const dynamic = "force-dynamic"
 //   GET                                  → ángulos + dolores + cuántas piezas usa cada uno
 //   POST   { titulo, dolor, notas }      → agrega uno nuevo con el número siguiente
 //   PATCH  { id, titulo?, dolor?, ... }  → edita uno
+//   PUT    { destino, origenes, titulo?, dolor? } → une los repetidos: sus piezas pasan al que queda
 //   DELETE { id }                        → lo elimina. Si tiene piezas queda la fila con eliminado_at: no se ve en
 //                                          ningún lado, pero el histórico conserva su categoría y su número
 
 const texto = (v: unknown, max: number) => { const t = String(v ?? "").replace(/\s+/g, " ").trim(); return t ? t.slice(0, max) : "" }
+
+// Título repetido: se compara sin mayúsculas, tildes ni signos, contra los que siguen en el banco.
+const clave = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+async function repetido(sb: ReturnType<typeof createSupabaseAdmin>, titulo: string, menos: string[] = []) {
+  const { data } = await sb.from("crm_angulos").select("id,numero,titulo").is("eliminado_at", null)
+  return (data || []).find((a) => !menos.includes(a.id) && clave(a.titulo) === clave(titulo)) || null
+}
+const yaExiste = (a: { numero: number; titulo: string }) => NextResponse.json({ error: `Ya existe: ${a.numero} · ${a.titulo}` }, { status: 409 })
 
 // Cuántas piezas de contenido usan cada ángulo. La etiqueta guardada es "N · título", así que
 // se cuenta por el número del prefijo: si Alex renombra un ángulo, el histórico lo sigue.
@@ -55,6 +64,8 @@ export async function POST(request: Request) {
     if (!titulo) return NextResponse.json({ error: "Escribí el título del ángulo" }, { status: 400 })
     if (!dolor) return NextResponse.json({ error: "Elegí el dolor al que pertenece" }, { status: 400 })
     const sb = createSupabaseAdmin()
+    const igual = await repetido(sb, titulo)
+    if (igual) return yaExiste(igual)
     const { data: ultimo } = await sb.from("crm_angulos").select("numero").order("numero", { ascending: false }).limit(1).maybeSingle()
     const numero = Number(ultimo?.numero || 0) + 1
     const { data, error } = await sb.from("crm_angulos").insert({ numero, titulo, dolor, notas: texto(b.notas, 500) || null }).select("id,numero,titulo,dolor,activo,notas").single()
@@ -77,9 +88,34 @@ export async function PATCH(request: Request) {
     if (b.notas !== undefined) cambios.notas = texto(b.notas, 500) || null
     if (!Object.keys(cambios).length) return NextResponse.json({ error: "Nada para cambiar" }, { status: 400 })
     const sb = createSupabaseAdmin()
+    const igual = cambios.titulo ? await repetido(sb, String(cambios.titulo), [id]) : null
+    if (igual) return NextResponse.json({ error: `Ya existe: ${igual.numero} · ${igual.titulo}. Si son el mismo, unilos.` }, { status: 409 })
     const { data, error } = await sb.from("crm_angulos").update(cambios).eq("id", id).select("id,numero,titulo,dolor,activo,notas").single()
     if (error) throw new Error(error.message)
+    // La pieza guarda "N · título": al renombrar se pone al día, si no el desplegable muestra dos nombres.
+    if (cambios.titulo) {
+      const { error: e2 } = await sb.rpc("crm_angulos_unir", { p_destino: id, p_origenes: [] })
+      if (e2) throw new Error(e2.message)
+    }
     return NextResponse.json({ ok: true, angulo: { ...data, etiqueta: `${data.numero} · ${data.titulo}` } })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const b = await request.json().catch(() => ({}))
+    const destino = String(b.destino || "")
+    const origenes = [...new Set((Array.isArray(b.origenes) ? b.origenes : []).map(String))].filter((x) => x !== destino) as string[]
+    if (!destino || !origenes.length) return NextResponse.json({ error: "Elegí al menos dos ángulos" }, { status: 400 })
+    const sb = createSupabaseAdmin()
+    const titulo = texto(b.titulo, 300)
+    const igual = titulo ? await repetido(sb, titulo, [destino, ...origenes]) : null
+    if (igual) return yaExiste(igual)
+    const { data, error } = await sb.rpc("crm_angulos_unir", { p_destino: destino, p_origenes: origenes, p_titulo: titulo || null, p_dolor: texto(b.dolor, 60) || null })
+    if (error) throw new Error(error.message)
+    return NextResponse.json({ ok: true, ...data })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }

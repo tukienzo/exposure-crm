@@ -49,3 +49,12 @@ export function canonicalSalesAngle(value: unknown) {
   if (exact) return salesAngleLabel(exact.id) || raw
   return raw
 }
+
+// Para GUARDAR en una pieza: la etiqueta "N · título" llega del banco vivo y se respeta tal cual.
+// canonicalSalesAngle la pasaría al título original de la semilla y rompería los ángulos renombrados.
+export function etiquetaAngulo(value: unknown): string | null {
+  const raw = String(value ?? "").trim()
+  if (/^\d{1,3} · \S/.test(raw)) return raw
+  const c = canonicalSalesAngle(raw)
+  return c === "Sin ángulo" ? null : c
+}
