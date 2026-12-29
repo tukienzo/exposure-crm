@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 import { PanelNegocio } from "@/components/panel-negocio"
+import { Objetivos2027 } from "@/components/objetivos-2027"
 import { TareasEquipo } from "@/components/tareas-equipo"
 import { esPaginaPanel, TITULOS_PANEL } from "@/lib/panel-paginas"
 
@@ -16,5 +17,6 @@ export default async function PaginaPanelNegocio({ params }: { params: Promise<{
   if (!esPaginaPanel(pagina)) notFound()
   // «El equipo» ya no es la página del panel embebido: son las tareas de cada miembro (las ve todo el equipo).
   if (pagina === "equipo") return <TareasEquipo />
+  if (pagina === "objetivos") return <Objetivos2027 />
   return <PanelNegocio pagina={pagina} />
 }

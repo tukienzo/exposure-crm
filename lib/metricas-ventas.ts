@@ -34,8 +34,8 @@ export type LlamadaClasificada = {
   calificada: boolean; reprogramada_a: string | null; embudo: Embudo
   agenda_ids?: string[] // todas las agendas de esa persona en el período (la de arriba es la que quedó)
 }
-export type PagoVentas = { id: string; fecha: string; cliente: string; tipo: string; monto: number; closer: string; grupo: "FECCU" | "FECCP" | "BECCU" | "BECCPP" | "Otro"; venta_nueva: boolean; via: string }
-export type CierreVentas = { persona: string; nombre: string; closer: string; fecha: string; monto: number; agenda_id: string | null; calificada: boolean; via: string }
+export type PagoVentas = { id: string; fecha: string; cliente: string; tipo: string; monto: number; closer: string; grupo: "FECCU" | "FECCP" | "BECCU" | "BECCPP" | "Otro"; venta_nueva: boolean; via: string; agenda_id: string | null; embudo: Embudo }
+export type CierreVentas = { persona: string; nombre: string; closer: string; fecha: string; monto: number; agenda_id: string | null; calificada: boolean; via: string; embudo: Embudo }
 
 export type MetricasVentas = {
   desde: string; hasta: string
@@ -221,7 +221,7 @@ export async function metricasVentas(sb: SupabaseClient, f: FiltroMetricasVentas
     else if (grupo === "FECCP") cash.feccp += m
     else cash.otros += m
     if (FRONT_END_SALE_TYPES.has(t)) cash.ventas_nuevas += m
-    lista_pagos.push({ id: String(p.id), fecha: dia(p.fecha), cliente: String(p.cliente || "Sin nombre"), tipo: t || "Sin concepto", monto: r2(m), closer: x.closer, grupo, venta_nueva: FRONT_END_SALE_TYPES.has(t), via: x.via })
+    lista_pagos.push({ id: String(p.id), fecha: dia(p.fecha), cliente: String(p.cliente || "Sin nombre"), tipo: t || "Sin concepto", monto: r2(m), closer: x.closer, grupo, venta_nueva: FRONT_END_SALE_TYPES.has(t), via: x.via, agenda_id: x.agenda_id, embudo: x.embudo })
   }
   for (const k of Object.keys(cash) as Array<keyof typeof cash>) cash[k] = r2(cash[k])
 
@@ -230,7 +230,7 @@ export async function metricasVentas(sb: SupabaseClient, f: FiltroMetricasVentas
   for (const x of enlazados) if (FRONT_END_SALE_TYPES.has(String(x.p.tipo || "")) && !primeraVenta.has(x.persona)) primeraVenta.set(x.persona, x)
   const aCierre = (x: PagoEnlazado, monto: number): CierreVentas => ({
     persona: x.persona, nombre: String(x.p.cliente || "Sin nombre"), closer: x.closer, fecha: dia(x.p.fecha), monto: r2(monto),
-    agenda_id: x.agenda_id, calificada: x.calificada, via: x.via,
+    agenda_id: x.agenda_id, calificada: x.calificada, via: x.via, embudo: x.embudo,
   })
   const lista_cierres = [...primeraVenta.values()].filter((x) => dia(x.p.fecha) >= f.desde && dia(x.p.fecha) <= f.hasta)
     .map((x) => aCierre(x, delPeriodoPagos.filter((y) => y.persona === x.persona && dia(y.p.fecha) === dia(x.p.fecha) && FRONT_END_SALE_TYPES.has(String(y.p.tipo || ""))).reduce((s, y) => s + (Number(y.p.monto) || 0), 0)))

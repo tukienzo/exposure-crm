@@ -21,7 +21,7 @@ import {
   UsersRound, Volume2, WalletCards, ShieldCheck, MessageSquareQuote,
   Wallet, Target, Kanban, CalendarRange, Compass, Coins, Mic, Layers, NotebookPen, MessageCircle, Youtube,
   Filter, Building2,
-  Magnet,
+  Magnet, Goal,
 } from "lucide-react"
 
 export type GroupName = "General" | "Panel del negocio" | "Ventas" | "Producto" | "Marketing" | "Operaciones" | "Sistema IA · maqueta"
@@ -63,6 +63,7 @@ export const modules: NavItem[] = [
   // (public/panel/index.html). Doce páginas: el flujo de leads desde que
   // entran al embudo hasta la cobranza, más JARVIS y el generador de carruseles.
   { label: "Resumen del mes", href: "/panel/resumen", icon: Wallet, match: ["/panel/resumen"], ramp: ramps.panel, group: "Panel del negocio", roles: PANEL_ROLES },
+  { label: "Objetivos 2027", href: "/panel/objetivos", icon: Goal, match: ["/panel/objetivos"], ramp: ramps.panel, group: "Panel del negocio", roles: PANEL_ROLES },
   { label: "El embudo", href: "/panel/embudo", icon: Target, match: ["/panel/embudo"], ramp: ramps.panel, group: "Panel del negocio", roles: PANEL_ROLES },
   { label: "Pipeline", href: "/panel/pipeline", icon: Kanban, match: ["/panel/pipeline"], ramp: ramps.panel, group: "Panel del negocio", roles: PANEL_ROLES },
   { label: "Cómo viene el año", href: "/panel/anio", icon: CalendarRange, match: ["/panel/anio"], ramp: ramps.panel, group: "Panel del negocio", roles: PANEL_ROLES },
